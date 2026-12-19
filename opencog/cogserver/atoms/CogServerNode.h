@@ -46,10 +46,10 @@ class CogServerNode : public ObjectCRTP<CogServerNode>, public CogServer
 
 public:
 	// Please do NOT use this constructor!
-	CogServerNode(Type, const std::string&&);
+	CogServerNode(Type, std::string&&);
 
 public:
-	CogServerNode(const std::string&&);
+	CogServerNode(std::string&&);
 
 	CogServerNode(CogServerNode&) = delete;
 	CogServerNode& operator=(const CogServerNode&) = delete;

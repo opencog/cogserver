@@ -31,12 +31,12 @@ using namespace opencog;
 
 template class ObjectCRTP<CogServerNode>;
 
-CogServerNode::CogServerNode(Type t, const std::string&& s)
+CogServerNode::CogServerNode(Type t, std::string&& s)
 	: ObjectCRTP<CogServerNode>(t, std::move(s)), CogServer()
 {
 }
 
-CogServerNode::CogServerNode(const std::string&& s)
+CogServerNode::CogServerNode(std::string&& s)
 	: ObjectCRTP<CogServerNode>(COG_SERVER_NODE, std::move(s)), CogServer()
 {
 }
