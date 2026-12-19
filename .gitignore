@@ -1,3 +1,7 @@
 
 # ignore the build dir
 build
+
+# ignore python bytecode artifacts
+__pycache__/
+*.pyc
