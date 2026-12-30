@@ -262,4 +262,103 @@ public:
 
 		logger().debug("END TEST: %s", __FUNCTION__);
 	}
+
+	// server/discover must answer definitively: a valid result listing
+	// only the legacy revisions we speak, so dual-era clients can
+	// classify the server's era and fall back to the initialize
+	// handshake instead of guessing from a 404 or a bare -32601.
+	void test_server_discover()
+	{
+		logger().debug("BEGIN TEST: %s", __FUNCTION__);
+
+		McpEval* ev = McpEval::get_evaluator(asp);
+		std::string r = mcp_eval(ev,
+			"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"server/discover\","
+			"\"params\":{}}\n");
+
+		TS_ASSERT(!r.empty());
+		TS_ASSERT(r.find("\"result\"") != std::string::npos);
+		TS_ASSERT(r.find("-32601") == std::string::npos);
+		TS_ASSERT(r.find("supportedVersions") != std::string::npos);
+		TS_ASSERT(r.find("2025-06-18") != std::string::npos);
+		// No modern revision may be advertised before modern support
+		// actually lands.
+		TS_ASSERT(r.find("2026-07-28") == std::string::npos);
+		TS_ASSERT(r.find("resultType") != std::string::npos);
+		TS_ASSERT(r.find("io.modelcontextprotocol/serverInfo") != std::string::npos);
+		TS_ASSERT(r.find("0.3.0") != std::string::npos);
+
+		logger().debug("END TEST: %s", __FUNCTION__);
+	}
+
+	// initialize must negotiate versions: echo supported revisions,
+	// serve the latest legacy revision for older legacy requests (the
+	// shape legacy clients always got), and answer modern-era or
+	// malformed requests with a definitive -32022 verdict naming the
+	// versions we do support.
+	void test_initialize_version_negotiation()
+	{
+		logger().debug("BEGIN TEST: %s", __FUNCTION__);
+
+		McpEval* ev = McpEval::get_evaluator(asp);
+
+		// Exactly supported revision: echoed.
+		std::string r = mcp_eval(ev,
+			"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\","
+			"\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{}}}\n");
+		TS_ASSERT(r.find("\"protocolVersion\":\"2025-06-18\"") != std::string::npos);
+		TS_ASSERT(r.find("\"error\"") == std::string::npos);
+		TS_ASSERT(r.find("0.3.0") != std::string::npos);
+
+		// Legacy-era but newer than we speak (OpenCode legacy mode
+		// asks for up to 2025-11-25): served with our revision, as
+		// always; clients accept a lower version.
+		r = mcp_eval(ev,
+			"{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"initialize\","
+			"\"params\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{}}}\n");
+		TS_ASSERT(r.find("\"protocolVersion\":\"2025-06-18\"") != std::string::npos);
+		TS_ASSERT(r.find("\"error\"") == std::string::npos);
+
+		// Older legacy revision: same.
+		r = mcp_eval(ev,
+			"{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"initialize\","
+			"\"params\":{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{}}}\n");
+		TS_ASSERT(r.find("\"protocolVersion\":\"2025-06-18\"") != std::string::npos);
+
+		// No version named: today's shape, unchanged.
+		r = mcp_eval(ev,
+			"{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"initialize\","
+			"\"params\":{\"capabilities\":{}}}\n");
+		TS_ASSERT(r.find("\"protocolVersion\":\"2025-06-18\"") != std::string::npos);
+
+		// protocols array, string entries.
+		r = mcp_eval(ev,
+			"{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"initialize\","
+			"\"params\":{\"protocols\":[\"2025-06-18\"],\"capabilities\":{}}}\n");
+		TS_ASSERT(r.find("\"protocolVersion\":\"2025-06-18\"") != std::string::npos);
+
+		// protocols array, object entries.
+		r = mcp_eval(ev,
+			"{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"initialize\","
+			"\"params\":{\"protocols\":[{\"protocolVersion\":\"2025-06-18\"}],"
+			"\"capabilities\":{}}}\n");
+		TS_ASSERT(r.find("\"protocolVersion\":\"2025-06-18\"") != std::string::npos);
+
+		// Modern-era revision: definitive UnsupportedProtocolVersion,
+		// not implemented until the modern era lands.
+		r = mcp_eval(ev,
+			"{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"initialize\","
+			"\"params\":{\"protocolVersion\":\"2026-07-28\",\"capabilities\":{}}}\n");
+		TS_ASSERT(r.find("-32022") != std::string::npos);
+		TS_ASSERT(r.find("\"requested\":\"2026-07-28\"") != std::string::npos);
+		TS_ASSERT(r.find("\"supported\":[\"2025-06-18\"]") != std::string::npos);
+
+		// Malformed version: definitive UnsupportedProtocolVersion.
+		r = mcp_eval(ev,
+			"{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"initialize\","
+			"\"params\":{\"protocolVersion\":\"banana\",\"capabilities\":{}}}\n");
+		TS_ASSERT(r.find("-32022") != std::string::npos);
+
+		logger().debug("END TEST: %s", __FUNCTION__);
+	}
 };

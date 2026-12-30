@@ -24,6 +24,7 @@
 #include <chrono>
 #include <ctime>
 #include <algorithm>
+#include <cctype>
 #include <fstream>
 #include <json/json.h>
 
@@ -48,6 +49,86 @@ static std::string json_to_string(const Json::Value& value) {
     Json::StreamWriterBuilder builder;
     builder["indentation"] = "";
     return Json::writeString(builder, value);
+}
+
+/* ============================================================== */
+/**
+ * MCP protocol version handling.
+ *
+ * kSupportedVersions lists the protocol revisions this server
+ * implements, newest first. CogServer speaks the legacy-era
+ * initialize-handshake protocol; the modern 2026-07-28 revision
+ * (stateless, per-request _meta envelopes, no handshake) is not
+ * implemented yet, so it must not be advertised here.
+ */
+static const std::vector<std::string> kSupportedVersions{"2025-06-18"};
+
+// The first modern-era protocol revision. ISO-8601 date strings sort
+// correctly under plain string comparison, so a requested version at
+// or beyond this is a modern-era request.
+static const std::string kModernEraStart = "2026-07-28";
+
+static const char* const kServerName = "CogServer MCP";
+static const char* const kServerVersion = "0.3.0";
+static const char* const kServerInstructions =
+	"The CogServer MCP provides access to a live, running instance of the "
+	"AtomSpace. It allows the MCP client to view and manipulate the contents "
+	"of the AtomSpace. This includes creating and deleting Atoms, changing "
+	"the Values attached to them, running the executable Atoms, and sending "
+	"messages to those Atoms that implement an Object interface.";
+
+// A protocol revision is a YYYY-MM-DD date string.
+static bool is_protocol_version_string(const std::string& version)
+{
+	if (10 != version.size()) return false;
+	for (size_t i = 0; i < 10; i++)
+	{
+		if (4 == i || 7 == i)
+		{
+			if ('-' != version[i]) return false;
+		}
+		else if (0 == isdigit(static_cast<unsigned char>(version[i]))) return false;
+	}
+	return true;
+}
+
+static bool is_supported_version(const std::string& version)
+{
+	return std::find(kSupportedVersions.begin(), kSupportedVersions.end(), version)
+	       != kSupportedVersions.end();
+}
+
+static Json::Value supported_versions_array(void)
+{
+	Json::Value versions(Json::arrayValue);
+	for (const auto& version : kSupportedVersions) versions.append(version);
+	return versions;
+}
+
+// Extract the protocol version requested by an initialize call.
+// The classic shape carries it as params.protocolVersion (a string);
+// newer clients may instead carry a params.protocols array whose
+// entries are plain version strings or {protocolVersion} objects.
+// Accept both shapes defensively. Returns "" if no version is named.
+static std::string requested_protocol_version(const Json::Value& params)
+{
+	if (params.isMember("protocolVersion") && params["protocolVersion"].isString())
+		return params["protocolVersion"].asString();
+
+	if (params.isMember("protocols") && params["protocols"].isArray())
+	{
+		const Json::Value& protocols = params["protocols"];
+		for (Json::ArrayIndex i = 0; i < protocols.size(); i++)
+		{
+			const Json::Value& entry = protocols[i];
+			if (entry.isString()) return entry.asString();
+			if (entry.isObject() &&
+			    entry.isMember("protocolVersion") &&
+			    entry["protocolVersion"].isString())
+				return entry["protocolVersion"].asString();
+		}
+	}
+	return "";
 }
 
 // Helper function to publish a resource file as MCP resource response
@@ -157,30 +238,78 @@ void McpEval::eval_expr(const std::string &expr)
 		response["id"] = id;
 
 		if (method == "initialize") {
-			// Use the latest MCP protocol version
-			response["result"]["protocolVersion"] = "2025-06-18";
+			// Version negotiation: answer with the revision we speak.
+			// Legacy-era requests (the classic handshake) are served as
+			// always: echo the requested version when we speak exactly
+			// it, else the latest revision we implement; clients accept
+			// a lower version. Modern-era revisions (2026-07-28 and
+			// later) are not implemented yet, and a malformed version
+			// names no revision at all; both get a definitive
+			// UnsupportedProtocolVersion verdict listing what we do
+			// support, so dual-era clients can fall back or retry
+			// instead of guessing.
+			std::string requested = requested_protocol_version(params);
 
-			// Indicate that we support tools by including the capability
-			// The MCP spec states that presence of the key indicates support
-			// An empty object {} means basic support without advanced features
+			bool unsupported = false;
+			if (!requested.empty())
+			{
+				unsupported = !is_protocol_version_string(requested) ||
+				              (requested >= kModernEraStart);
+			}
+
+			if (unsupported)
+			{
+				response["error"]["code"] = -32022;
+				response["error"]["message"] = "Unsupported protocol version";
+				response["error"]["data"]["requested"] = requested;
+				response["error"]["data"]["supported"] = supported_versions_array();
+			}
+			else
+			{
+				response["result"]["protocolVersion"] =
+					is_supported_version(requested) ?
+					requested : kSupportedVersions.front();
+
+				// Indicate that we support tools by including the capability
+				// The MCP spec states that presence of the key indicates support
+				// An empty object {} means basic support without advanced features
+				Json::Value toolsCapability;
+				toolsCapability["listChanged"] = false;  // We don't support dynamic tool changes
+				response["result"]["capabilities"]["tools"] = toolsCapability;
+
+				// Indicate that we support resources for documentation
+				Json::Value resourcesCapability;
+				resourcesCapability["subscribe"] = false;  // No live updates for docs
+				resourcesCapability["listChanged"] = false;  // Static resource list
+				response["result"]["capabilities"]["resources"] = resourcesCapability;
+
+				response["result"]["serverInfo"]["name"] = kServerName;
+				response["result"]["serverInfo"]["version"] = kServerVersion;
+				response["result"]["serverInfo"]["instructions"] = kServerInstructions;
+			}
+		} else if (method == "server/discover") {
+			// Discovery: advertise the protocol revisions we support, our
+			// capabilities, and our identity. Dual-era clients probe this
+			// method to classify the server's era: only legacy revisions
+			// are listed, so a probing client finds no modern overlap and
+			// falls back to the initialize handshake.
+			response["result"]["resultType"] = "complete";
+			response["result"]["supportedVersions"] = supported_versions_array();
+
 			Json::Value toolsCapability;
-			toolsCapability["listChanged"] = false;  // We don't support dynamic tool changes
+			toolsCapability["listChanged"] = false;
 			response["result"]["capabilities"]["tools"] = toolsCapability;
 
-			// Indicate that we support resources for documentation
 			Json::Value resourcesCapability;
-			resourcesCapability["subscribe"] = false;  // No live updates for docs
-			resourcesCapability["listChanged"] = false;  // Static resource list
+			resourcesCapability["subscribe"] = false;
+			resourcesCapability["listChanged"] = false;
 			response["result"]["capabilities"]["resources"] = resourcesCapability;
 
-			response["result"]["serverInfo"]["name"] = "CogServer MCP";
-			response["result"]["serverInfo"]["version"] = "0.2.1";
-			response["result"]["serverInfo"]["instructions"] =
-				"The CogServer MCP provides access to a live, running instance of the "
-				"AtomSpace. It allows the MCP client to view and manipulate the contents "
-				"of the AtomSpace. This includes creating and deleting Atoms, changing "
-				"the Values attached to them, running the executable Atoms, and sending "
-            "messages to those Atoms that implement an Object interface.";
+			response["result"]["_meta"]["io.modelcontextprotocol/serverInfo"]["name"] =
+				kServerName;
+			response["result"]["_meta"]["io.modelcontextprotocol/serverInfo"]["version"] =
+				kServerVersion;
+			response["result"]["instructions"] = kServerInstructions;
 		} else if (method == "notifications/initialized" or
 		           method == "initialized") {
 			// Notifications (requests without id) must not get a
