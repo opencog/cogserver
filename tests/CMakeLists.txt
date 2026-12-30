@@ -3,6 +3,7 @@ INCLUDE(AddCxxtest)
 # Test suite port assignments. Every suite owns unique ports so the
 # suites can run in parallel (make check ARGS=-j8) without colliding:
 #
+#   NineFramingUTest     TCP 16909 (9P framing over a bare NetworkServer)
 #   ShellUTest           telnet 17333
 #   McpShellUTest        telnet 17334 (plus port 8081 inside one test)
 #   JsonShellUTest       telnet 17335
