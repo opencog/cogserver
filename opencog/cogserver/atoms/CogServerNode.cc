@@ -25,6 +25,7 @@
 #include <opencog/atoms/value/BoolValue.h>
 #include <opencog/atoms/value/FloatValue.h>
 #include <opencog/atoms/value/StringValue.h>
+#include <opencog/cogserver/version.h>
 #include "CogServerNode.h"
 
 using namespace opencog;
@@ -78,6 +79,8 @@ void CogServerNode::setAtomSpace(AtomSpace* as)
 bool CogServerNode::startServers()
 {
 	if (CogServer::set_running()) return false;
+
+	logger().info("Starting the CogServer version %s", COGSERVER_VERSION_STRING);
 
 	// This try-catch block is a historical appendage,
 	// it is here to try to protect us against ASIO insanity.
