@@ -249,6 +249,15 @@ void ServerSocket::HandshakeLine(const std::string& line)
 				"\r\n");
 			throw SilentException();
 		}
+
+		// Strip any query string or fragment off the request target:
+		// _url is used for shell-name routing, static-page lookup and
+		// OAuth path matching, all of which expect the bare path.
+		// MCP clients in particular probe with URLs like
+		// /mcp?codemode=false, and the query string is not part of
+		// the resource being addressed.
+		size_t query_start = _url.find_first_of("?#");
+		if (query_start != std::string::npos) _url.erase(query_start);
 		return;
 	}
 

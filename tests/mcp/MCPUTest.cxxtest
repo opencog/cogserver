@@ -19,6 +19,13 @@
  */
 
 #include <thread>
+#include <string>
+#include <sstream>
+#include <cstring>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <unistd.h>
 
 #include <opencog/atomspace/AtomSpace.h>
 #include <opencog/atoms/atom_types/atom_names.h>
@@ -47,11 +54,13 @@ public:
 		Handle hcsn = asp->add_node(COG_SERVER_NODE, "test-cogserver");
 		csrv = CogServerNodeCast(hcsn);
 
-		// Set ports and start the server (MCP only)
+		// Set ports and start the server. Web port enabled so the
+		// HTTP-level routing and negotiation tests can exercise the
+		// real HTTP path; MCP raw-TCP port for the checker.
 		csrv->setValue(asp->add_atom(Predicate("*-telnet-port-*")),
 		               createFloatValue(0.0));
 		csrv->setValue(asp->add_atom(Predicate("*-web-port-*")),
-		               createFloatValue(0.0));
+		               createFloatValue(17446.0));
 		csrv->setValue(asp->add_atom(Predicate("*-mcp-port-*")),
 		               createFloatValue(17445.0));
 		csrv->setValue(asp->add_atom(Predicate("*-start-*")),
@@ -97,6 +106,67 @@ public:
 		ev->begin_eval();
 		ev->eval_expr(line);
 		return ev->poll_result();
+	}
+
+	// Simple TCP client connection, following the shim pattern used by
+	// HttpUTest and WebSocketUTest: raw sockets, no external tools.
+	int connect_to_server(int port)
+	{
+		int sockfd = socket(AF_INET, SOCK_STREAM, 0);
+		if (sockfd < 0) return -1;
+
+		struct sockaddr_in serv_addr;
+		memset(&serv_addr, 0, sizeof(serv_addr));
+		serv_addr.sin_family = AF_INET;
+		serv_addr.sin_port = htons(port);
+		serv_addr.sin_addr.s_addr = inet_addr("127.0.0.1");
+
+		if (connect(sockfd, (struct sockaddr*)&serv_addr, sizeof(serv_addr)) < 0) {
+			close(sockfd);
+			return -1;
+		}
+
+		return sockfd;
+	}
+
+	// Send one complete HTTP request to the test web server and return
+	// the first chunk of the response. All responses asserted here are
+	// small and local, so a single recv() suffices, as in the other
+	// HTTP test suites.
+	std::string send_http_request(const std::string& request)
+	{
+		int sockfd = connect_to_server(17446);
+		if (sockfd < 0) return "";
+
+		send(sockfd, request.c_str(), request.length(), 0);
+
+		char buffer[4096];
+		int bytes = recv(sockfd, buffer, sizeof(buffer), 0);
+		close(sockfd);
+
+		if (bytes < 0) return "";
+		return std::string(buffer, bytes);
+	}
+
+	std::string http_get(const std::string& path)
+	{
+		std::stringstream request;
+		request << "GET " << path << " HTTP/1.1\r\n";
+		request << "Host: localhost:17446\r\n";
+		request << "\r\n";
+		return send_http_request(request.str());
+	}
+
+	std::string http_post(const std::string& path, const std::string& body)
+	{
+		std::stringstream request;
+		request << "POST " << path << " HTTP/1.1\r\n";
+		request << "Host: localhost:17446\r\n";
+		request << "Content-Type: application/json\r\n";
+		request << "Content-Length: " << body.length() << "\r\n";
+		request << "\r\n";
+		request << body;
+		return send_http_request(request.str());
 	}
 
 	// Per JSON-RPC 2.0, notifications (no id) must never get a reply,
@@ -147,6 +217,48 @@ public:
 		r = mcp_eval(ev, "{\"jsonrpc\":\"2.0\",\"method\":\"ping\",\"id\":10}\n");
 		TS_ASSERT(r.find("\"result\"") != std::string::npos);
 		TS_ASSERT(r.find("10") != std::string::npos);
+
+		logger().debug("END TEST: %s", __FUNCTION__);
+	}
+
+	// URLs with query strings must route to the shell named by the
+	// bare path. OpenCode's MCP negotiation probe used to 404 because
+	// the router matched the full request target, query string
+	// included ("/mcp?codemode=false" matched no shell).
+	void test_http_query_string_routing()
+	{
+		logger().debug("BEGIN TEST: %s", __FUNCTION__);
+
+		// POST /mcp with a query string reaches the mcp shell.
+		std::string r = http_post("/mcp?foo=bar",
+			"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\","
+			"\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{}}}");
+		TS_ASSERT(r.find("HTTP/1.1 200 OK") != std::string::npos);
+		TS_ASSERT(r.find("\"protocolVersion\"") != std::string::npos);
+
+		// The probe URL shape with a query string routes too.
+		r = http_post("/mcp?codemode=false",
+			"{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}");
+		TS_ASSERT(r.find("HTTP/1.1 200 OK") != std::string::npos);
+		TS_ASSERT(r.find("\"result\"") != std::string::npos);
+
+		// POST /mcp without a query string: unchanged.
+		r = http_post("/mcp",
+			"{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ping\"}");
+		TS_ASSERT(r.find("HTTP/1.1 200 OK") != std::string::npos);
+		TS_ASSERT(r.find("\"result\"") != std::string::npos);
+
+		// Body-less GET /mcp still answers 202 Accepted.
+		r = http_get("/mcp");
+		TS_ASSERT(r.find("HTTP/1.1 202 Accepted") != std::string::npos);
+
+		// Special paths keep working with query strings.
+		r = http_get("/stats?x=1");
+		TS_ASSERT(r.find("HTTP/1.1 200 OK") != std::string::npos);
+
+		// Unknown paths still 404, query string and all.
+		r = http_get("/no-such-page?x=1");
+		TS_ASSERT(r.find("HTTP/1.1 404 Not Found") != std::string::npos);
 
 		logger().debug("END TEST: %s", __FUNCTION__);
 	}
