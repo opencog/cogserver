@@ -9,7 +9,7 @@ INCLUDE(AddCxxtest)
 #   JsonShellUTest       telnet 17335
 #   PyEvalUTest          telnet 17336
 #   CogServerTest (scm)  telnet 17101, 17201-17203, 17301-17303, 17401
-#                        web 18281, 18381-18383, 18481-18483
+#                        web 18181, 18281-18283, 18381-18383, 18481
 #   IPv6UTest            telnet 17444
 #   MCPUTest             mcp 17445, web 17446
 #   CogServerPythonTest  telnet 17550, 17552, 17560-17562; web 18581, mcp 18889
