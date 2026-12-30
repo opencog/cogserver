@@ -82,6 +82,7 @@
    (cog-set-value! csn (Predicate "*-telnet-port-*") (FloatValue telnet-port))
    (cog-set-value! csn (Predicate "*-web-port-*") (FloatValue web-port))
    (cog-set-value! csn (Predicate "*-mcp-port-*") (FloatValue 0))
+   (cog-set-value! csn (Predicate "*-nine-port-*") (FloatValue 0))
    (cog-set-value! csn (Predicate "*-start-*") (VoidValue))
    csn)
 
@@ -103,6 +104,7 @@
 (cog-set-value! single-csn (Predicate "*-telnet-port-*") (FloatValue single-telnet-port))
 (cog-set-value! single-csn (Predicate "*-web-port-*") (FloatValue single-web-port))
 (cog-set-value! single-csn (Predicate "*-mcp-port-*") (FloatValue 0))
+(cog-set-value! single-csn (Predicate "*-nine-port-*") (FloatValue 0))
 
 ;; Test *-is-running?-* before start
 (test-assert "single-not-running-before-start"
@@ -200,9 +202,9 @@
 (define tri-2-telnet 17302) (define tri-2-web 18382)
 (define tri-3-telnet 17303) (define tri-3-web 18383)
 
-(define tri-csn-1 (start-cogserver #:port tri-1-telnet #:web tri-1-web #:mcp 0))
-(define tri-csn-2 (start-cogserver #:port tri-2-telnet #:web tri-2-web #:mcp 0))
-(define tri-csn-3 (start-cogserver #:port tri-3-telnet #:web tri-3-web #:mcp 0))
+(define tri-csn-1 (start-cogserver #:port tri-1-telnet #:web tri-1-web #:mcp 0 #:nine 0))
+(define tri-csn-2 (start-cogserver #:port tri-2-telnet #:web tri-2-web #:mcp 0 #:nine 0))
+(define tri-csn-3 (start-cogserver #:port tri-3-telnet #:web tri-3-web #:mcp 0 #:nine 0))
 
 (test-assert "tri-start-1" (cog-atom? tri-csn-1))
 (test-assert "tri-start-2" (cog-atom? tri-csn-2))

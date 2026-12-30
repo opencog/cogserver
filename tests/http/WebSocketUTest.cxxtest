@@ -181,7 +181,7 @@ public:
 		_cogserver->setValue(_asp->add_atom(Predicate("*-telnet-port-*")),
 		                     createFloatValue(0.0));
 		_cogserver->setValue(_asp->add_atom(Predicate("*-web-port-*")),
-		                     createFloatValue(18282.0));
+		                     createFloatValue(18781.0));
 		_cogserver->setValue(_asp->add_atom(Predicate("*-mcp-port-*")),
 		                     createFloatValue(0.0));
 		_cogserver->setValue(_asp->add_atom(Predicate("*-nine-port-*")),
@@ -211,14 +211,14 @@ public:
 	// Test WebSocket handshake and JSON response
 	void test_websocket_json_response()
 	{
-		int sockfd = connect_to_server(18282);
+		int sockfd = connect_to_server(18781);
 		TS_ASSERT_LESS_THAN(0, sockfd);
 
 		// Send WebSocket handshake
 		std::string key = "dGhlIHNhbXBsZSBub25jZQ==";
 		std::string handshake =
 			"GET /json HTTP/1.1\r\n"
-			"Host: localhost:18282\r\n"
+			"Host: localhost:18781\r\n"
 			"Upgrade: websocket\r\n"
 			"Connection: Upgrade\r\n"
 			"Sec-WebSocket-Key: " + key + "\r\n"
@@ -265,13 +265,13 @@ public:
 	// Test regular HTTP request with query string
 	void test_http_query_string()
 	{
-		int sockfd = connect_to_server(18282);
+		int sockfd = connect_to_server(18781);
 		TS_ASSERT_LESS_THAN(0, sockfd);
 
 		// Send HTTP request with query string for a non-existent file
 		std::string request =
 			"GET /nonexistent-file.html?param1=value1&param2=value2 HTTP/1.1\r\n"
-			"Host: localhost:18282\r\n"
+			"Host: localhost:18781\r\n"
 			"\r\n";
 
 		send(sockfd, request.c_str(), request.length(), 0);
@@ -296,14 +296,14 @@ public:
 	// Test regular HTTP JSON endpoint
 	void test_http_json_with_headers()
 	{
-		int sockfd = connect_to_server(18282);
+		int sockfd = connect_to_server(18781);
 		TS_ASSERT_LESS_THAN(0, sockfd);
 
 		// Send HTTP POST to JSON endpoint
 		std::string json_body = "{\"command\": \"version\"}";
 		std::stringstream request;
 		request << "POST /json HTTP/1.1\r\n";
-		request << "Host: localhost:18282\r\n";
+		request << "Host: localhost:18781\r\n";
 		request << "Content-Type: application/json\r\n";
 		request << "Content-Length: " << json_body.length() << "\r\n";
 		request << "\r\n";

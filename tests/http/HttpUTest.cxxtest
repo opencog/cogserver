@@ -102,7 +102,7 @@ public:
 		_cogserver->setValue(_asp->add_atom(Predicate("*-telnet-port-*")),
 		                     createFloatValue(0.0));
 		_cogserver->setValue(_asp->add_atom(Predicate("*-web-port-*")),
-		                     createFloatValue(18181.0));
+		                     createFloatValue(18681.0));
 		_cogserver->setValue(_asp->add_atom(Predicate("*-mcp-port-*")),
 		                     createFloatValue(0.0));
 		_cogserver->setValue(_asp->add_atom(Predicate("*-nine-port-*")),
@@ -135,7 +135,7 @@ public:
 	// Test basic HTTP GET request to root
 	void test_http_get_root()
 	{
-		int sockfd = connect_to_server(18181);
+		int sockfd = connect_to_server(18681);
 		TS_ASSERT_LESS_THAN(0, sockfd);
 
 		// Send HTTP GET request for root
@@ -169,7 +169,7 @@ public:
 	// Test HTTP GET request for /stats
 	void test_http_get_stats()
 	{
-		int sockfd = connect_to_server(18181);
+		int sockfd = connect_to_server(18681);
 		TS_ASSERT_LESS_THAN(0, sockfd);
 
 		// Send HTTP GET request for /stats
@@ -207,7 +207,7 @@ public:
 	// Test HTTP POST request (should return 501 Not Implemented)
 	void test_http_post()
 	{
-		int sockfd = connect_to_server(18181);
+		int sockfd = connect_to_server(18681);
 		TS_ASSERT_LESS_THAN(0, sockfd);
 
 		// Send HTTP POST request
@@ -228,7 +228,7 @@ public:
 	// Test malformed HTTP request
 	void test_http_malformed()
 	{
-		int sockfd = connect_to_server(18181);
+		int sockfd = connect_to_server(18681);
 		TS_ASSERT_LESS_THAN(0, sockfd);
 
 		// Send malformed request (not HTTP)
