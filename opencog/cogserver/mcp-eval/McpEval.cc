@@ -56,12 +56,14 @@ static std::string json_to_string(const Json::Value& value) {
  * MCP protocol version handling.
  *
  * kSupportedVersions lists the protocol revisions this server
- * implements, newest first. CogServer speaks the legacy-era
- * initialize-handshake protocol; the modern 2026-07-28 revision
- * (stateless, per-request _meta envelopes, no handshake) is not
- * implemented yet, so it must not be advertised here.
+ * implements, newest first: the modern 2026-07-28 revision (stateless,
+ * per-request _meta envelopes, no handshake) and the legacy 2025-06-18
+ * initialize-handshake revision. A dual-era server picks its behavior
+ * from how the client opens: a request carrying the modern _meta
+ * envelope is served per 2026-07-28; an initialize handshake selects
+ * legacy semantics.
  */
-static const std::vector<std::string> kSupportedVersions{"2025-06-18"};
+static const std::vector<std::string> kSupportedVersions{"2026-07-28", "2025-06-18"};
 
 // The first modern-era protocol revision. ISO-8601 date strings sort
 // correctly under plain string comparison, so a requested version at
@@ -69,13 +71,22 @@ static const std::vector<std::string> kSupportedVersions{"2025-06-18"};
 static const std::string kModernEraStart = "2026-07-28";
 
 static const char* const kServerName = "CogServer MCP";
-static const char* const kServerVersion = "0.3.0";
+static const char* const kServerVersion = "0.4.0";
 static const char* const kServerInstructions =
 	"The CogServer MCP provides access to a live, running instance of the "
 	"AtomSpace. It allows the MCP client to view and manipulate the contents "
 	"of the AtomSpace. This includes creating and deleting Atoms, changing "
 	"the Values attached to them, running the executable Atoms, and sending "
 	"messages to those Atoms that implement an Object interface.";
+
+// Reserved _meta keys the modern era uses for per-request and
+// per-response protocol fields.
+static const std::string kMetaProtocolVersion =
+	"io.modelcontextprotocol/protocolVersion";
+static const std::string kMetaClientCapabilities =
+	"io.modelcontextprotocol/clientCapabilities";
+static const std::string kMetaServerInfo =
+	"io.modelcontextprotocol/serverInfo";
 
 // A protocol revision is a YYYY-MM-DD date string.
 static bool is_protocol_version_string(const std::string& version)
@@ -129,6 +140,40 @@ static std::string requested_protocol_version(const Json::Value& params)
 		}
 	}
 	return "";
+}
+
+// The latest legacy-era revision we implement. kSupportedVersions is
+// newest-first, so this is the first entry below the modern era.
+static std::string latest_legacy_version(void)
+{
+	for (const auto& version : kSupportedVersions)
+		if (version < kModernEraStart) return version;
+	return kSupportedVersions.back();
+}
+
+// Shape a successful result for the modern era: every result carries
+// resultType, servers SHOULD identify themselves in the result _meta,
+// and the cacheable methods carry ttlMs/cacheScope. Legacy-era results
+// keep their bare shape; clients treat a missing resultType as
+// "complete", so nothing must be added to them.
+static void shape_modern_result(const std::string& method, Json::Value& response)
+{
+	if (!response.isMember("result")) return;
+	Json::Value& result = response["result"];
+	result["resultType"] = "complete";
+	result["_meta"][kMetaServerInfo]["name"] = kServerName;
+	result["_meta"][kMetaServerInfo]["version"] = kServerVersion;
+
+	// The cacheable methods (server/discover, tools/list,
+	// resources/list, resources/read) must carry the cache hints.
+	// ttlMs 0 means "do not cache"; cacheScope private means shared
+	// intermediaries must not cache. Both are schema-valid defaults.
+	if (method == "server/discover" || method == "tools/list" ||
+	    method == "resources/list" || method == "resources/read")
+	{
+		result["ttlMs"] = 0;
+		result["cacheScope"] = "private";
+	}
 }
 
 // Helper function to publish a resource file as MCP resource response
@@ -237,27 +282,113 @@ void McpEval::eval_expr(const std::string &expr)
 		response["jsonrpc"] = "2.0";
 		response["id"] = id;
 
-		if (method == "initialize") {
-			// Version negotiation: answer with the revision we speak.
-			// Legacy-era requests (the classic handshake) are served as
-			// always: echo the requested version when we speak exactly
-			// it, else the latest revision we implement; clients accept
-			// a lower version. Modern-era revisions (2026-07-28 and
-			// later) are not implemented yet, and a malformed version
-			// names no revision at all; both get a definitive
-			// UnsupportedProtocolVersion verdict listing what we do
-			// support, so dual-era clients can fall back or retry
-			// instead of guessing.
-			std::string requested = requested_protocol_version(params);
+		// -------------------------------------------------------------
+		// Era classification: a request carrying a _meta envelope is a
+		// modern-era (2026-07-28) request and is served statelessly per
+		// that revision; a request without one takes the legacy
+		// initialize-handshake path. (The MCP-Protocol-Version header
+		// cross-check belongs to the HTTP layer.)
+		// -------------------------------------------------------------
+		bool modern_request = params.isMember("_meta");
+		if (modern_request)
+		{
+			const Json::Value& meta = params["_meta"];
+			bool bad_envelope = false;
+			std::string bad_message;
+			std::string unsupported_version;
 
-			bool unsupported = false;
-			if (!requested.empty())
+			if (!meta.isObject())
 			{
-				unsupported = !is_protocol_version_string(requested) ||
-				              (requested >= kModernEraStart);
+				bad_envelope = true;
+				bad_message = "_meta must be an object";
+			}
+			else if (!meta.isMember(kMetaProtocolVersion) ||
+			         !meta[kMetaProtocolVersion].isString())
+			{
+				bad_envelope = true;
+				bad_message = "_meta is missing " + kMetaProtocolVersion;
+			}
+			else if (!is_protocol_version_string(meta[kMetaProtocolVersion].asString()))
+			{
+				bad_envelope = true;
+				bad_message = kMetaProtocolVersion + " is malformed";
+			}
+			else if (!is_supported_version(meta[kMetaProtocolVersion].asString()))
+			{
+				unsupported_version = meta[kMetaProtocolVersion].asString();
+			}
+			else if (!meta.isMember(kMetaClientCapabilities) ||
+			         !meta[kMetaClientCapabilities].isObject())
+			{
+				bad_envelope = true;
+				bad_message = "_meta is missing " + kMetaClientCapabilities;
 			}
 
-			if (unsupported)
+			if (bad_envelope || !unsupported_version.empty())
+			{
+				// Notifications never get a reply, even on error.
+				if (is_notification)
+				{
+					_result = "";
+					_done = true;
+					return;
+				}
+
+				if (!unsupported_version.empty())
+				{
+					response["error"]["code"] = -32022;
+					response["error"]["message"] = "Unsupported protocol version";
+					response["error"]["data"]["requested"] = unsupported_version;
+					response["error"]["data"]["supported"] = supported_versions_array();
+				}
+				else
+				{
+					response["error"]["code"] = -32602;
+					response["error"]["message"] = "Invalid params: " + bad_message;
+				}
+
+				logger().debug("[McpEval] replying: %s", json_to_string(response).c_str());
+				_result = json_to_string(response) + "\n";
+				_done = true;
+				return;
+			}
+
+			// Method registry precedence: initialize and ping are
+			// legacy-era methods; they are not in the modern registry,
+			// so they answer method-not-found before anything else.
+			if (method == "initialize" || method == "ping")
+			{
+				if (is_notification)
+				{
+					_result = "";
+					_done = true;
+					return;
+				}
+
+				response["error"]["code"] = -32601;
+				response["error"]["message"] = "Method not found: " + method;
+				logger().debug("[McpEval] replying: %s", json_to_string(response).c_str());
+				_result = json_to_string(response) + "\n";
+				_done = true;
+				return;
+			}
+		}
+
+		if (method == "initialize") {
+			// Legacy handshake version negotiation: the handshake can
+			// only speak legacy-era revisions, so it serves the latest
+			// legacy revision we implement, echoing the request when we
+			// speak exactly that revision (the shape 2024/2025 clients
+			// always saw; clients accept a lower version). A malformed
+			// version names no revision and gets the definitive
+			// UnsupportedProtocolVersion verdict. (A modern-era revision
+			// declared through the handshake is downgraded the same way:
+			// modern requests arrive with a _meta envelope instead, and
+			// an initialize under a modern envelope is rejected as
+			// method-not-found in the era classification above.)
+			std::string requested = requested_protocol_version(params);
+
+			if (!requested.empty() && !is_protocol_version_string(requested))
 			{
 				response["error"]["code"] = -32022;
 				response["error"]["message"] = "Unsupported protocol version";
@@ -267,8 +398,8 @@ void McpEval::eval_expr(const std::string &expr)
 			else
 			{
 				response["result"]["protocolVersion"] =
-					is_supported_version(requested) ?
-					requested : kSupportedVersions.front();
+					(requested < kModernEraStart && is_supported_version(requested)) ?
+					requested : latest_legacy_version();
 
 				// Indicate that we support tools by including the capability
 				// The MCP spec states that presence of the key indicates support
@@ -530,6 +661,10 @@ void McpEval::eval_expr(const std::string &expr)
 					error_content["isError"] = true;
 					response["result"] = error_content;
 
+					// A tool error is still a result: shape it for the
+					// modern era when that is the era in use.
+					if (modern_request) shape_modern_result(method, response);
+
 					logger().debug("[McpEval] replying: %s", json_to_string(response).c_str());
 					_result = json_to_string(response) + "\n";
 					_done = true;
@@ -568,6 +703,10 @@ void McpEval::eval_expr(const std::string &expr)
 			_done = true;
 			return;
 		}
+
+		// Modern-era results carry resultType and the server identity;
+		// legacy-era results keep their bare shape.
+		if (modern_request) shape_modern_result(method, response);
 
 		logger().debug("[McpEval] replying: %s", json_to_string(response).c_str());
 

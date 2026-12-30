@@ -266,9 +266,9 @@ public:
 	}
 
 	// server/discover must answer definitively: a valid result listing
-	// only the legacy revisions we speak, so dual-era clients can
-	// classify the server's era and fall back to the initialize
-	// handshake instead of guessing from a 404 or a bare -32601.
+	// the revisions we speak, newest first, so dual-era clients can
+	// classify the server's era. Without a _meta envelope the answer
+	// keeps its bare legacy shape (resultType included, harmless).
 	void test_server_discover()
 	{
 		logger().debug("BEGIN TEST: %s", __FUNCTION__);
@@ -282,13 +282,12 @@ public:
 		TS_ASSERT(r.find("\"result\"") != std::string::npos);
 		TS_ASSERT(r.find("-32601") == std::string::npos);
 		TS_ASSERT(r.find("supportedVersions") != std::string::npos);
-		TS_ASSERT(r.find("2025-06-18") != std::string::npos);
-		// No modern revision may be advertised before modern support
-		// actually lands.
-		TS_ASSERT(r.find("2026-07-28") == std::string::npos);
+		// Both eras are advertised, newest first.
+		TS_ASSERT(r.find("\"supportedVersions\":[\"2026-07-28\",\"2025-06-18\"]")
+		          != std::string::npos);
 		TS_ASSERT(r.find("resultType") != std::string::npos);
 		TS_ASSERT(r.find("io.modelcontextprotocol/serverInfo") != std::string::npos);
-		TS_ASSERT(r.find("0.3.0") != std::string::npos);
+		TS_ASSERT(r.find("0.4.0") != std::string::npos);
 
 		logger().debug("END TEST: %s", __FUNCTION__);
 	}
@@ -310,7 +309,7 @@ public:
 			"\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{}}}\n");
 		TS_ASSERT(r.find("\"protocolVersion\":\"2025-06-18\"") != std::string::npos);
 		TS_ASSERT(r.find("\"error\"") == std::string::npos);
-		TS_ASSERT(r.find("0.3.0") != std::string::npos);
+		TS_ASSERT(r.find("0.4.0") != std::string::npos);
 
 		// Legacy-era but newer than we speak (OpenCode legacy mode
 		// asks for up to 2025-11-25): served with our revision, as
@@ -346,20 +345,119 @@ public:
 			"\"capabilities\":{}}}\n");
 		TS_ASSERT(r.find("\"protocolVersion\":\"2025-06-18\"") != std::string::npos);
 
-		// Modern-era revision: definitive UnsupportedProtocolVersion,
-		// not implemented until the modern era lands.
+		// Modern-era revision declared through the handshake: the
+		// handshake cannot speak modern revisions, so it downgrades to
+		// the latest legacy revision. (Modern clients use the _meta
+		// envelope instead; an initialize under such an envelope is
+		// rejected as method-not-found.)
 		r = mcp_eval(ev,
 			"{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"initialize\","
 			"\"params\":{\"protocolVersion\":\"2026-07-28\",\"capabilities\":{}}}\n");
-		TS_ASSERT(r.find("-32022") != std::string::npos);
-		TS_ASSERT(r.find("\"requested\":\"2026-07-28\"") != std::string::npos);
-		TS_ASSERT(r.find("\"supported\":[\"2025-06-18\"]") != std::string::npos);
+		TS_ASSERT(r.find("\"protocolVersion\":\"2025-06-18\"") != std::string::npos);
+		TS_ASSERT(r.find("\"error\"") == std::string::npos);
 
 		// Malformed version: definitive UnsupportedProtocolVersion.
 		r = mcp_eval(ev,
 			"{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"initialize\","
 			"\"params\":{\"protocolVersion\":\"banana\",\"capabilities\":{}}}\n");
 		TS_ASSERT(r.find("-32022") != std::string::npos);
+
+		logger().debug("END TEST: %s", __FUNCTION__);
+	}
+
+	// A request carrying the modern _meta envelope is served per
+	// 2026-07-28: results carry resultType and the server identity,
+	// cacheable methods carry the cache hints, and legacy-era methods
+	// (initialize, ping) answer method-not-found. Legacy-era results
+	// keep their bare shape.
+	void test_modern_era_serving()
+	{
+		logger().debug("BEGIN TEST: %s", __FUNCTION__);
+
+		McpEval* ev = McpEval::get_evaluator(asp);
+		const std::string meta =
+			"\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":"
+			"\"2026-07-28\","
+			"\"io.modelcontextprotocol/clientCapabilities\":{}}";
+
+		// Modern tools/list: the result is shaped for the modern era.
+		std::string r = mcp_eval(ev,
+			"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\","
+			"\"params\":{" + meta + "}}\n");
+		TS_ASSERT(r.find("\"tools\"") != std::string::npos);
+		TS_ASSERT(r.find("\"resultType\":\"complete\"") != std::string::npos);
+		TS_ASSERT(r.find("io.modelcontextprotocol/serverInfo") != std::string::npos);
+		TS_ASSERT(r.find("\"ttlMs\":0") != std::string::npos);
+		TS_ASSERT(r.find("\"cacheScope\":\"private\"") != std::string::npos);
+
+		// Modern server/discover: both revisions, cache hints present.
+		r = mcp_eval(ev,
+			"{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"server/discover\","
+			"\"params\":{" + meta + "}}\n");
+		TS_ASSERT(r.find("\"supportedVersions\":[\"2026-07-28\",\"2025-06-18\"]")
+		          != std::string::npos);
+		TS_ASSERT(r.find("\"ttlMs\":0") != std::string::npos);
+
+		// Legacy-era methods are not in the modern registry.
+		r = mcp_eval(ev,
+			"{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"initialize\","
+			"\"params\":{" + meta + ",\"protocolVersion\":\"2025-06-18\"}}\n");
+		TS_ASSERT(r.find("-32601") != std::string::npos);
+		r = mcp_eval(ev,
+			"{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"ping\","
+			"\"params\":{" + meta + "}}\n");
+		TS_ASSERT(r.find("-32601") != std::string::npos);
+
+		// Unsupported modern revision: definitive -32022 verdict.
+		r = mcp_eval(ev,
+			"{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"ping\",\"params\":{"
+			"\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":"
+			"\"2027-01-01\","
+			"\"io.modelcontextprotocol/clientCapabilities\":{}}}}\n");
+		TS_ASSERT(r.find("-32022") != std::string::npos);
+		TS_ASSERT(r.find("\"requested\":\"2027-01-01\"") != std::string::npos);
+
+		// Missing required envelope field: -32602 naming the key.
+		r = mcp_eval(ev,
+			"{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"ping\",\"params\":{"
+			"\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":"
+			"\"2026-07-28\"}}}\n");
+		TS_ASSERT(r.find("-32602") != std::string::npos);
+		TS_ASSERT(r.find("clientCapabilities") != std::string::npos);
+
+		// Malformed envelope: -32602.
+		r = mcp_eval(ev,
+			"{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"ping\",\"params\":{"
+			"\"_meta\":\"not-an-object\"}}\n");
+		TS_ASSERT(r.find("-32602") != std::string::npos);
+
+		// A modern-era notification still gets no reply.
+		TS_ASSERT(mcp_eval(ev,
+			"{\"jsonrpc\":\"2.0\",\"method\":\"ping\",\"params\":{" + meta + "}}\n").empty());
+
+		// Legacy-era results keep their bare shape: no resultType,
+		// no server identity in _meta.
+		r = mcp_eval(ev, "{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"tools/list\"}\n");
+		TS_ASSERT(r.find("\"tools\"") != std::string::npos);
+		TS_ASSERT(r.find("resultType") == std::string::npos);
+		TS_ASSERT(r.find("io.modelcontextprotocol/serverInfo") == std::string::npos);
+
+		logger().debug("END TEST: %s", __FUNCTION__);
+	}
+
+	// The modern envelope works over real HTTP too.
+	void test_http_modern_request()
+	{
+		logger().debug("BEGIN TEST: %s", __FUNCTION__);
+
+		std::string r = http_post("/mcp",
+			"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\","
+			"\"params\":{\"_meta\":{"
+			"\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\","
+			"\"io.modelcontextprotocol/clientCapabilities\":{}}}}");
+		TS_ASSERT(r.find("HTTP/1.1 200 OK") != std::string::npos);
+		TS_ASSERT(r.find("\"resultType\":\"complete\"") != std::string::npos);
+		TS_ASSERT(r.find("io.modelcontextprotocol/serverInfo") != std::string::npos);
 
 		logger().debug("END TEST: %s", __FUNCTION__);
 	}
