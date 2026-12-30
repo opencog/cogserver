@@ -29,6 +29,7 @@ INSTALL (TARGETS network
 
 INSTALL (FILES
 	ConsoleSocket.h
+	EvalProvider.h
 	GenericShell.h
 	NetworkServer.h
 	ServerSocket.h

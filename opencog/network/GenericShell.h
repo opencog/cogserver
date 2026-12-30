@@ -29,6 +29,7 @@
 #include <thread>
 
 #include <opencog/util/concurrent_queue.h>
+#include <opencog/network/EvalProvider.h>
 
 /**
  * The GenericShell class implements an "escape" from the default cogserver
@@ -52,7 +53,7 @@ namespace opencog {
 class ConsoleSocket;
 class GenericEval;
 
-class GenericShell
+class GenericShell : public EvalProvider
 {
 	private:
 		std::mutex _pending_mtx;
