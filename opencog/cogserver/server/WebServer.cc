@@ -89,7 +89,7 @@ void WebServer::OnConnection(void)
 		throw SilentException();
 	}
 
-	logger().info("Opened Http Socket %s Shell", cmdName.c_str());
+	logger().debug("Opened Http Socket %s Shell", cmdName.c_str());
 }
 
 // Called for each newline-terminated line received.
