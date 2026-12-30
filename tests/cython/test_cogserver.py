@@ -80,7 +80,8 @@ class TestCogServer(unittest.TestCase):
         global _current_server
 
         # Start server with custom port to avoid conflicts
-        _current_server = start_cogserver(console_port=17550, enable_web=False, enable_mcp=False)
+        _current_server = start_cogserver(console_port=17550, enable_web=False,
+                                          enable_mcp=False, enable_9p=False)
         self.assertIsNotNone(_current_server, "start_cogserver should return CogServerNode")
 
         # Check server is running
@@ -105,7 +106,8 @@ class TestCogServer(unittest.TestCase):
             mcp_port=18889,
             enable_console=True,
             enable_web=False,  # Disable web to avoid SSL issues in tests
-            enable_mcp=False
+            enable_mcp=False,
+            enable_9p=False
         )
         self.assertIsNotNone(_current_server, "Server should start with custom ports")
 
@@ -136,7 +138,8 @@ class TestCogServer(unittest.TestCase):
         for i in range(3):
             # Start server
             _current_server = start_cogserver(console_port=17560 + i,
-                                    enable_web=False, enable_mcp=False)
+                                    enable_web=False, enable_mcp=False,
+                                    enable_9p=False)
             self.assertIsNotNone(_current_server, f"Server should start on cycle {i}")
             self.assertTrue(is_server_running(_current_server),
                           f"Server should be running on cycle {i}")

@@ -184,6 +184,8 @@ public:
 		                     createFloatValue(18282.0));
 		_cogserver->setValue(_asp->add_atom(Predicate("*-mcp-port-*")),
 		                     createFloatValue(0.0));
+		_cogserver->setValue(_asp->add_atom(Predicate("*-nine-port-*")),
+		                     createFloatValue(0.0));
 		_cogserver->setValue(_asp->add_atom(Predicate("*-start-*")),
 		                     createVoidValue());
 	}

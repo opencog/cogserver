@@ -44,7 +44,7 @@
 (define exported-telnet 17401)
 (define exported-web 18481)
 
-(define exported-csn (start-cogserver #:port exported-telnet #:web exported-web #:mcp 0))
+(define exported-csn (start-cogserver #:port exported-telnet #:web exported-web #:mcp 0 #:nine 0))
 
 (test-assert "start-cogserver"
    (cog-atom? exported-csn))

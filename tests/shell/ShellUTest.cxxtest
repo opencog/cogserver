@@ -228,6 +228,8 @@ public:
 		               createFloatValue(0.0));
 		csrv->setValue(asp->add_atom(Predicate("*-mcp-port-*")),
 		               createFloatValue(0.0));
+		csrv->setValue(asp->add_atom(Predicate("*-nine-port-*")),
+		               createFloatValue(0.0));
 		csrv->setValue(asp->add_atom(Predicate("*-start-*")),
 		               createVoidValue());
 	}

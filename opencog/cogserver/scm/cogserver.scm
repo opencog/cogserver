@@ -17,6 +17,7 @@
 (define* (start-cogserver #:key (port 17001)
                                 (web  18080)
                                 (mcp  18888)
+                                (nine 17564)
                                 (prompt    "[0;32mopencog[1;32m> [0m")
                                 (scmprompt "[0;34mguile[1;34m> [0m"))
 "
@@ -37,6 +38,9 @@
   If any of the ports ares set to zero, then the corresponding server
   will not be started.  At least one must be non-zero.
 
+  The Plan 9 filesystem server is enabled by default at the standard
+  port 17564; pass #:nine 0 to disable it.
+
   The prompts may be ANSI colorized prompts. The ANSI escape sequence
   uses the ESC char, which is written as \\x1b in guile.
 
@@ -51,6 +55,7 @@
 	(cog-set-value! csn (Predicate "*-telnet-port-*") (FloatValue port))
 	(cog-set-value! csn (Predicate "*-web-port-*") (FloatValue web))
 	(cog-set-value! csn (Predicate "*-mcp-port-*") (FloatValue mcp))
+	(cog-set-value! csn (Predicate "*-nine-port-*") (FloatValue nine))
 	(cog-set-value! csn (Predicate "*-ansi-enabled-*") (BoolValue #t))
 	(cog-set-value! csn (Predicate "*-ansi-prompt-*") (StringValue prompt))
 	(cog-set-value! csn (Predicate "*-ansi-scm-prompt-*") (StringValue scmprompt))

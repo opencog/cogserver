@@ -10,16 +10,19 @@ from opencog.type_constructors import get_thread_atomspace, FloatValue, VoidValu
 from opencog.atomspace import types
 
 def start_cogserver(console_port=17001, web_port=18080, mcp_port=18888,
-                    enable_console=True, enable_web=True, enable_mcp=True):
+                    nine_port=17564, enable_console=True, enable_web=True,
+                    enable_mcp=True, enable_9p=True):
     """Start the CogServer with the specified configuration.
 
     Args:
         console_port (int, optional): Port for telnet console server. Default: 17001
         web_port (int, optional): Port for web server. Default: 18080
         mcp_port (int, optional): Port for MCP server. Default: 18888
+        nine_port (int, optional): Port for Plan 9 server. Default: 17564
         enable_console (bool, optional): Enable telnet console server. Default: True
         enable_web (bool, optional): Enable web server. Default: True
         enable_mcp (bool, optional): Enable MCP server. Default: True
+        enable_9p (bool, optional): Enable the Plan 9 filesystem server. Default: True
 
     Returns:
         CogServerNode: The CogServerNode atom that was created.
@@ -28,7 +31,8 @@ def start_cogserver(console_port=17001, web_port=18080, mcp_port=18888,
         ValueError: If invalid ports are specified.
     """
     # Validate ports
-    for port, pname in [(console_port, "console"), (web_port, "web"), (mcp_port, "mcp")]:
+    for port, pname in [(console_port, "console"), (web_port, "web"),
+                        (mcp_port, "mcp"), (nine_port, "nine")]:
         if not (1 <= port <= 65535):
             raise ValueError(f"Invalid {pname} port: {port}. Must be between 1 and 65535")
 
@@ -36,6 +40,7 @@ def start_cogserver(console_port=17001, web_port=18080, mcp_port=18888,
     effective_console = console_port if enable_console else 0
     effective_web = web_port if enable_web else 0
     effective_mcp = mcp_port if enable_mcp else 0
+    effective_nine = nine_port if enable_9p else 0
 
     # Construct name from port configuration
     name = f"cogserver://{effective_console}:{effective_web}:{effective_mcp}"
@@ -53,6 +58,9 @@ def start_cogserver(console_port=17001, web_port=18080, mcp_port=18888,
     if effective_mcp != 18888:
         key = Predicate("*-mcp-port-*")
         atomspace.set_value(server_handle, key, FloatValue(float(effective_mcp)))
+    if effective_nine != 17564:
+        key = Predicate("*-nine-port-*")
+        atomspace.set_value(server_handle, key, FloatValue(float(effective_nine)))
 
     # Start all servers (this also starts the server thread)
     atomspace.set_value(server_handle, Predicate("*-start-*"), VoidValue())
