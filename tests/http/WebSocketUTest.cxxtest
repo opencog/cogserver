@@ -165,6 +165,38 @@ private:
 		return result;
 	}
 
+	// Connect and perform the websocket upgrade handshake; the
+	// socket is returned ready for frames, or -1 on failure.
+	int websocket_connect(const std::string& path)
+	{
+		int sockfd = connect_to_server(18781);
+		if (sockfd < 0) return -1;
+
+		std::string key = "dGhlIHNhbXBsZSBub25jZQ==";
+		std::string handshake =
+			"GET " + path + " HTTP/1.1\r\n"
+			"Host: localhost:18781\r\n"
+			"Upgrade: websocket\r\n"
+			"Connection: Upgrade\r\n"
+			"Sec-WebSocket-Key: " + key + "\r\n"
+			"Sec-WebSocket-Version: 13\r\n"
+			"\r\n";
+
+		send(sockfd, handshake.c_str(), handshake.length(), 0);
+
+		char buffer[1024];
+		int bytes = recv(sockfd, buffer, sizeof(buffer), 0);
+		if (bytes <= 0) { close(sockfd); return -1; }
+
+		std::string response(buffer, bytes);
+		if (response.find("HTTP/1.1 101 Switching Protocols") == std::string::npos)
+		{
+			close(sockfd);
+			return -1;
+		}
+		return sockfd;
+	}
+
 public:
 	WebSocketUTest() {
 		// logger().set_level(Logger::DEBUG);
@@ -261,6 +293,52 @@ public:
 			TS_ASSERT(c == '{' || c == '[');
 		}
 	}
+
+	// Two frames on one connection: each is evaluated synchronously
+	// and answered in order; the connection stays usable between
+	// frames, and no HTTP headers appear on the websocket.
+	void test_websocket_sequential_frames()
+	{
+		int sockfd = websocket_connect("/json");
+		TS_ASSERT_LESS_THAN(0, sockfd);
+
+		std::string frame1 = create_websocket_frame("{\"command\": \"version\"}");
+		send(sockfd, frame1.c_str(), frame1.length(), 0);
+		std::string response1 = parse_websocket_frame(receive_until_frame(sockfd));
+		TS_ASSERT(!response1.empty());
+		TS_ASSERT(response1.find("HTTP/1.1") == std::string::npos);
+
+		std::string frame2 = create_websocket_frame("{\"command\": \"version\"}");
+		send(sockfd, frame2.c_str(), frame2.length(), 0);
+		std::string response2 = parse_websocket_frame(receive_until_frame(sockfd));
+		TS_ASSERT(!response2.empty());
+		TS_ASSERT(response2.find("HTTP/1.1") == std::string::npos);
+
+		close(sockfd);
+	}
+
+#ifdef HAVE_MCP
+	// A websocket connection to /mcp evaluates MCP requests
+	// synchronously and answers with bare JSON-RPC frames.
+	void test_websocket_mcp_response()
+	{
+		int sockfd = websocket_connect("/mcp");
+		TS_ASSERT_LESS_THAN(0, sockfd);
+
+		std::string body =
+			"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\","
+			"\"params\":{\"protocolVersion\":\"2025-06-18\","
+			"\"capabilities\":{}}}";
+		std::string frame = create_websocket_frame(body);
+		send(sockfd, frame.c_str(), frame.length(), 0);
+
+		std::string response = parse_websocket_frame(receive_until_frame(sockfd));
+		close(sockfd);
+
+		TS_ASSERT(response.find("\"protocolVersion\":\"2025-06-18\"") != std::string::npos);
+		TS_ASSERT(response.find("HTTP/1.1") == std::string::npos);
+	}
+#endif // HAVE_MCP
 
 	// Test regular HTTP request with query string
 	void test_http_query_string()

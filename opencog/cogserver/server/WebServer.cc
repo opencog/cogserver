@@ -39,6 +39,26 @@ WebServer::~WebServer()
 
 // ==================================================================
 
+// Evaluate one line (or websocket frame) with the current shell's
+// evaluator, synchronously, on the calling thread, and return the
+// result.
+std::string WebServer::eval_line(const std::string& line)
+{
+	GenericEval* eval = _shell->get_evaluator();
+
+	eval->begin_eval();
+	eval->eval_expr(line);
+
+	std::string result;
+	std::string chunk;
+	do {
+		chunk = eval->poll_result();
+		result += chunk;
+	} while (!chunk.empty());
+
+	return result;
+}
+
 // Called before any data is sent/received.
 void WebServer::OnConnection(void)
 {
@@ -110,35 +130,21 @@ void WebServer::OnLine(const std::string& line)
 		_request->execute();
 		delete _request;
 		_request = nullptr;
-
-		// Disable line discipline
-		_shell->discipline(false);
 	}
 
-	// WebSocket connections use normal threaded evaluation
+	// WebSocket connections evaluate synchronously, one frame at a
+	// time, on this connection's thread: no shell threads, no queue.
+	// Replies go out as bare websocket frames -- Send() performs the
+	// framing; there are no HTTP headers on a websocket.
 	if (_got_websock_header)
 	{
-		_shell->eval(line);
+		Send(eval_line(line));
 		return;
 	}
 
-	// For non-WebSocket HTTP connections, don't use the shell's threaded evaluation
-	// Instead, get the evaluator directly and use it synchronously
-	GenericEval* eval = _shell->get_evaluator();
-
-	// Start evaluation
-	eval->begin_eval();
-
-	// Evaluate the expression
-	eval->eval_expr(line);
-
-	// Collect all results
-	std::string result;
-	std::string chunk;
-	do {
-		chunk = eval->poll_result();
-		result += chunk;
-	} while (!chunk.empty());
+	// Plain HTTP: evaluate synchronously, then wrap the result in
+	// HTTP headers.
+	std::string result = eval_line(line);
 
 	// Send with appropriate HTTP headers
 	// Determine content type based on shell type

@@ -32,6 +32,13 @@ private:
 	CogServer& _cserver;
 	Request* _request;
 
+	// Evaluate one line (or websocket frame) with the current
+	// shell's evaluator, synchronously, on the calling thread, and
+	// return the result. Both web paths use this: plain HTTP and
+	// websocket share one execution model. Evaluators are per-thread,
+	// so concurrent connections evaluate independently.
+	std::string eval_line(const std::string&);
+
 protected:
 	virtual void OnConnection(void);
 	virtual void OnLine (const std::string&);
