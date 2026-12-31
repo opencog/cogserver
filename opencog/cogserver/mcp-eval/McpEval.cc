@@ -181,7 +181,7 @@ static void shape_modern_result(const std::string& method, Json::Value& response
 // safely as plain ASCII arrives as =?base64?<payload>?=, with the
 // markers case-sensitive. Plain values are used as-is. Returns false
 // on malformed base64.
-static bool decode_mcp_header_value(const std::string& value, std::string& decoded)
+static bool base64_decode_validate(const std::string& value, std::string& decoded)
 {
 	static const std::string prefix = "=?base64?";
 	static const std::string suffix = "?=";
@@ -482,7 +482,7 @@ void McpEval::eval_expr(const std::string &expr)
 					{
 						mismatch = "Mcp-Name header missing";
 					}
-					else if (!decode_mcp_header_value(_header_name, header_name))
+					else if (!base64_decode_validate(_header_name, header_name))
 					{
 						mismatch = "Mcp-Name header value is not valid";
 					}
