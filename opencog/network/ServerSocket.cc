@@ -77,8 +77,8 @@ std::atomic_size_t ServerSocket::total_line_count(0);
 static std::mutex _asio_crash;
 
 ServerSocket::ServerSocket(SocketManager* mgr) :
-    _socket(nullptr),
     _socket_manager(mgr),
+    _socket(nullptr),
     _do_frame_io(false),
     _is_http_socket(false),
     _got_websock_header(false),
