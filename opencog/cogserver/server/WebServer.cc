@@ -74,8 +74,7 @@ void WebServer::OnConnection(void)
 		throw SilentException();
 	}
 
-#ifdef HAVE_MCP
-	// Handle OAuth discovery endpoints for MCP
+	// Handle the OAuth discovery endpoints.
 	if (0 == _url.compare("/.well-known/oauth-protected-resource"))
 	{
 		Send(oauth_protected_resource());
@@ -86,13 +85,12 @@ void WebServer::OnConnection(void)
 		Send(oauth_authorization_server());
 		throw SilentException();
 	}
-	// Handle the /register endpoint that Claude is looking for
+	// Handle the OAuth registration endpoint.
 	if (0 == _url.compare("/register"))
 	{
 		Send(oauth_register_not_required());
 		throw SilentException();
 	}
-#endif
 
 	// We expect the URL to have the form /json or /scm or
 	// whatever, and, stripping away the leading slash, it
@@ -709,9 +707,8 @@ std::string WebServer::favicon(void)
 	return response;
 }
 
-#ifdef HAVE_MCP
 // ==================================================================
-// OAuth discovery endpoints for MCP
+// OAuth discovery endpoints
 
 /// Return OAuth protected resource metadata indicating no authentication required
 std::string WebServer::oauth_protected_resource(void)
@@ -786,7 +783,6 @@ std::string WebServer::oauth_register_not_required(void)
 
 	return response;
 }
-#endif // HAVE_MCP
 
 /// The reason phrase for the HTTP statuses the providers use.
 static const char* status_text(int status)
