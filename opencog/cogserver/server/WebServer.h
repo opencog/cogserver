@@ -14,7 +14,6 @@
 #include <opencog/network/ConsoleSocket.h>
 #include <opencog/network/EvalProvider.h>
 #include <opencog/cogserver/server/CogServer.h>
-#include <opencog/cogserver/server/Request.h>
 
 namespace opencog
 {
@@ -33,11 +32,9 @@ class WebServer : public ConsoleSocket
 {
 private:
 	CogServer& _cserver;
-	Request* _request;
 
-	// Evaluator provider for websocket connections, resolved when the
-	// connection is opened; websocket frames are evaluated through it,
-	// without a shell. Null for plain-HTTP connections.
+	// Evaluator provider for this connection, resolved when the
+	// connection is opened; lines and frames are evaluated through it.
 	std::unique_ptr<EvalProvider> _provider;
 
 	// Evaluate one line (or websocket frame) with the given evaluator,

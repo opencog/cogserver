@@ -251,7 +251,7 @@ void ServerSocket::HandshakeLine(const std::string& line)
 		}
 
 		// Strip any query string or fragment off the request target:
-		// _url is used for shell-name routing, static-page lookup and
+		// _url is used for command routing, static-page lookup and
 		// OAuth path matching, all of which expect the bare path.
 		// MCP clients in particular probe with URLs like
 		// /mcp?codemode=false, and the query string is not part of

@@ -7,7 +7,6 @@
 
 #ifdef HAVE_OPENSSL
 
-#include <cstring>
 #include <string>
 #include <openssl/sha.h>
 
@@ -24,8 +23,7 @@ using namespace opencog;
 
 WebServer::WebServer(const Handle&, CogServer& cs, SocketManager* mgr) :
 	ConsoleSocket(mgr),
-	_cserver(cs),
-	_request(nullptr)
+	_cserver(cs)
 {
 }
 
@@ -95,78 +93,44 @@ void WebServer::OnConnection(void)
 	// should be one of the supported commands.
 	std::string cmdName = _url.substr(1);
 
-	// WebSocket connections resolve the evaluator
-	// provider for the URL; frames are evaluated through it in OnLine.
-	if (_got_websock_header)
+	// Resolve the evaluator provider for the URL; OnLine
+	// evaluates through it. URLs no module serves fall back
+	// to PageServer.
+	_provider.reset(_cserver.get_eval_provider(cmdName));
+	if (nullptr == _provider)
 	{
-		_provider.reset(_cserver.get_eval_provider(cmdName));
-		if (nullptr == _provider)
-		{
-			logger().info("[WebServer] No eval provider for %s", _url.c_str());
-			std::string response = PageServer::serve(_url);
-			Send(response);
-			throw SilentException();
-		}
-		logger().debug("Opened WebSocket %s", cmdName.c_str());
-		return;
-	}
-
-	_request = _cserver.createRequest(cmdName);
-
-	// Reject URL's we don't know about.
-	// Try to serve static pages from /usr/local/share/cogserver
-	if (nullptr == _request)
-	{
-		logger().info("[WebServer] Request not found, trying PageServer for %s", _url.c_str());
+		logger().info("[WebServer] No eval provider for %s", _url.c_str());
 		std::string response = PageServer::serve(_url);
 		Send(response);
 		throw SilentException();
 	}
 
-	logger().debug("Opened Http Socket %s Shell", cmdName.c_str());
+	logger().debug("Opened %s %s",
+		_got_websock_header ? "WebSocket" : "HTTP", cmdName.c_str());
 }
 
 // Called for each newline-terminated line received.
 void WebServer::OnLine(const std::string& line)
 {
-	if (_request)
-	{
-		// Use the request mechanism to get a fully configured
-		// shell. This is a hang-over from the telnet interfaces,
-		// where input strings become Requests, which, when executed
-		// are looked up in the module system, passed to the correct
-		// module, and then configured to send replies on this socket.
-		// It works, so don't mess with it.
-		std::list<std::string> params;
-		params.push_back("hush");
-		_request->setParameters(params);
-		_request->set_console(this);
-		_request->execute();
-		delete _request;
-		_request = nullptr;
-	}
+	// Evaluate synchronously, one line at a time, on this
+	// connection's thread, through the connection's provider.
+	std::string result = eval_line(_provider->get_evaluator(), line);
 
-	// WebSocket connections evaluate synchronously, one frame at a
-	// time, on this connection's thread, through the connection's
-	// evaluator provider. Replies go out as
-	// bare websocket frames; Send() performs the framing.
+	// WebSocket replies go out as bare frames; Send() performs
+	// the framing. There are no HTTP headers.
 	if (_got_websock_header)
 	{
-		Send(eval_line(_provider->get_evaluator(), line));
+		Send(result);
 		return;
 	}
 
-	// Plain HTTP: evaluate synchronously, then wrap the result in
-	// HTTP headers.
-	std::string result = eval_line(_shell->get_evaluator(), line);
-
-	// Send with appropriate HTTP headers
-	// Determine content type based on shell type
+	// Plain HTTP: wrap the result in HTTP headers.
+	std::string name = _provider->get_name();
 	std::string content_type = "text/plain";
-	if (strcmp(_shell->_name, "mcp") == 0 || strcmp(_shell->_name, "json") == 0)
+	if ("mcp" == name || "json" == name)
 		content_type = "application/json";
 
-	if (result.empty() && strcmp(_shell->_name, "mcp") == 0)
+	if (result.empty() && "mcp" == name)
 	{
 		// An empty MCP result means the input was a JSON-RPC
 		// notification, which must not get a JSON-RPC response.
@@ -174,7 +138,7 @@ void WebServer::OnLine(const std::string& line)
 		// including errors.) However, every HTTP POST needs an
 		// HTTP reply; per the MCP Streamable HTTP spec,
 		// notifications are acknowledged with "202 Accepted" and
-		// no body. Other shells keep the old empty-body reply.
+		// no body. Other providers keep the old empty-body reply.
 		Send("HTTP/1.1 202 Accepted\r\n"
 		     "Server: CogServer\r\n"
 		     "Content-Length: 0\r\n"
