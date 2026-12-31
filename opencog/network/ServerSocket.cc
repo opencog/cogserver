@@ -285,6 +285,16 @@ std::string ServerSocket::get_telnet_line(asio::streambuf& b)
     return line;
 }
 
+/// Read a single newline-delimited line from the socket.
+std::string ServerSocket::get_plain_line(asio::streambuf& b)
+{
+    asio::read_until(*_socket, b, '\n');
+    std::istream is(&b);
+    std::string line;
+    std::getline(is, line);
+    return line;
+}
+
 /// Read _content_length bytes from the socket.
 std::string ServerSocket::get_http_body(asio::streambuf& b)
 {
@@ -382,7 +392,7 @@ void ServerSocket::handle_connection(void)
             if (_do_frame_io)
                 line = get_websocket_line();
             else
-                line = get_telnet_line(b);
+                line = get_plain_line(b);
 
             _last_activity = time(nullptr);
             _line_count++;
