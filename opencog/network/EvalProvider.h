@@ -8,6 +8,8 @@
 #ifndef _OPENCOG_EVAL_PROVIDER_H
 #define _OPENCOG_EVAL_PROVIDER_H
 
+#include <string>
+
 namespace opencog
 {
 /** \addtogroup grp_server
@@ -26,6 +28,9 @@ public:
 
 	/// Return the evaluator for this provider.
 	virtual GenericEval* get_evaluator(void) = 0;
+
+	/// A short name for this provider — the command it serves.
+	virtual std::string get_name() const { return ""; }
 };
 
 /** @}*/

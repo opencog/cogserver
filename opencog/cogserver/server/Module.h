@@ -50,14 +50,18 @@ namespace opencog
  * DECLARE_PROVIDER(MODNAME, NAME, GETTER) -- Define the EvalProvider
  * for the NAME evaluator, and MODNAME's get_eval_provider serving it:
  * NAME##Provider serves NAME::GETTER over the module's atomspace, and
- * answers for the module's own command. One line per module.
+ * answers for the module's own command, which it reports as its name.
+ * One line per module.
  */
 #define DECLARE_PROVIDER(MODNAME, NAME, GETTER)                         \
 class NAME##Provider : public EvalProvider                              \
 {                                                                       \
     Handle _hcsn;                                                       \
+    std::string _name;                                                  \
 public:                                                                 \
-    NAME##Provider(const Handle& hcsn) : _hcsn(hcsn) {}                 \
+    NAME##Provider(const Handle& hcsn, const std::string& name) :       \
+        _hcsn(hcsn), _name(name) {}                                     \
+    virtual std::string get_name() const { return _name; }              \
     virtual GenericEval* get_evaluator(void)                            \
     {                                                                   \
         return NAME::GETTER(AtomSpaceCast(_hcsn->getAtomSpace()));      \
@@ -67,7 +71,7 @@ public:                                                                 \
 EvalProvider* MODNAME::get_eval_provider(const std::string& command)    \
 {                                                                       \
     if (shelloutRequest::info().id == command)                          \
-        return new NAME##Provider(_hcsn);                               \
+        return new NAME##Provider(_hcsn, shelloutRequest::info().id);   \
     return nullptr;                                                     \
 }
 
