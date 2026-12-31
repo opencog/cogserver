@@ -340,6 +340,35 @@ public:
 	}
 #endif // HAVE_MCP
 
+	// A websocket connection to a URL no module serves gets the
+	// ordinary unknown-URL 404; the upgrade is not performed.
+	void test_websocket_unknown_command()
+	{
+		int sockfd = connect_to_server(18781);
+		TS_ASSERT_LESS_THAN(0, sockfd);
+
+		std::string key = "dGhlIHNhbXBsZSBub25jZQ==";
+		std::string handshake =
+			"GET /nosuchcommand HTTP/1.1\r\n"
+			"Host: localhost:18781\r\n"
+			"Upgrade: websocket\r\n"
+			"Connection: Upgrade\r\n"
+			"Sec-WebSocket-Key: " + key + "\r\n"
+			"Sec-WebSocket-Version: 13\r\n"
+			"\r\n";
+
+		send(sockfd, handshake.c_str(), handshake.length(), 0);
+
+		char buffer[4096];
+		int bytes = recv(sockfd, buffer, sizeof(buffer), 0);
+		TS_ASSERT_LESS_THAN(0, bytes);
+		close(sockfd);
+
+		std::string response(buffer, bytes);
+		TS_ASSERT(response.find("HTTP/1.1 404") != std::string::npos);
+		TS_ASSERT(response.find("101 Switching Protocols") == std::string::npos);
+	}
+
 	// Test regular HTTP request with query string
 	void test_http_query_string()
 	{

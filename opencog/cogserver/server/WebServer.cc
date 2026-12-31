@@ -39,13 +39,10 @@ WebServer::~WebServer()
 
 // ==================================================================
 
-// Evaluate one line (or websocket frame) with the current shell's
-// evaluator, synchronously, on the calling thread, and return the
-// result.
-std::string WebServer::eval_line(const std::string& line)
+// Evaluate one line (or websocket frame) with the given evaluator,
+// synchronously, on the calling thread, and return the result.
+std::string WebServer::eval_line(GenericEval* eval, const std::string& line)
 {
-	GenericEval* eval = _shell->get_evaluator();
-
 	eval->begin_eval();
 	eval->eval_expr(line);
 
@@ -97,6 +94,23 @@ void WebServer::OnConnection(void)
 	// whatever, and, stripping away the leading slash, it
 	// should be one of the supported commands.
 	std::string cmdName = _url.substr(1);
+
+	// WebSocket connections resolve the evaluator
+	// provider for the URL; frames are evaluated through it in OnLine.
+	if (_got_websock_header)
+	{
+		_provider.reset(_cserver.get_eval_provider(cmdName));
+		if (nullptr == _provider)
+		{
+			logger().info("[WebServer] No eval provider for %s", _url.c_str());
+			std::string response = PageServer::serve(_url);
+			Send(response);
+			throw SilentException();
+		}
+		logger().debug("Opened WebSocket %s", cmdName.c_str());
+		return;
+	}
+
 	_request = _cserver.createRequest(cmdName);
 
 	// Reject URL's we don't know about.
@@ -133,18 +147,18 @@ void WebServer::OnLine(const std::string& line)
 	}
 
 	// WebSocket connections evaluate synchronously, one frame at a
-	// time, on this connection's thread: no shell threads, no queue.
-	// Replies go out as bare websocket frames -- Send() performs the
-	// framing; there are no HTTP headers on a websocket.
+	// time, on this connection's thread, through the connection's
+	// evaluator provider. Replies go out as
+	// bare websocket frames; Send() performs the framing.
 	if (_got_websock_header)
 	{
-		Send(eval_line(line));
+		Send(eval_line(_provider->get_evaluator(), line));
 		return;
 	}
 
 	// Plain HTTP: evaluate synchronously, then wrap the result in
 	// HTTP headers.
-	std::string result = eval_line(line);
+	std::string result = eval_line(_shell->get_evaluator(), line);
 
 	// Send with appropriate HTTP headers
 	// Determine content type based on shell type

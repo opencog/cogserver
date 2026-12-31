@@ -8,14 +8,17 @@
 #ifndef _OPENCOG_WEB_SERVER_H
 #define _OPENCOG_WEB_SERVER_H
 
+#include <memory>
 #include <string>
 
 #include <opencog/network/ConsoleSocket.h>
+#include <opencog/network/EvalProvider.h>
 #include <opencog/cogserver/server/CogServer.h>
 #include <opencog/cogserver/server/Request.h>
 
 namespace opencog
 {
+class GenericEval;
 /** \addtogroup grp_server
  *  @{
  */
@@ -32,12 +35,14 @@ private:
 	CogServer& _cserver;
 	Request* _request;
 
-	// Evaluate one line (or websocket frame) with the current
-	// shell's evaluator, synchronously, on the calling thread, and
-	// return the result. Both web paths use this: plain HTTP and
-	// websocket share one execution model. Evaluators are per-thread,
-	// so concurrent connections evaluate independently.
-	std::string eval_line(const std::string&);
+	// Evaluator provider for websocket connections, resolved when the
+	// connection is opened; websocket frames are evaluated through it,
+	// without a shell. Null for plain-HTTP connections.
+	std::unique_ptr<EvalProvider> _provider;
+
+	// Evaluate one line (or websocket frame) with the given evaluator,
+	// synchronously, on the calling thread, and return the result.
+	std::string eval_line(GenericEval* eval, const std::string& line);
 
 protected:
 	virtual void OnConnection(void);
