@@ -25,7 +25,10 @@ WebServer::WebServer(const Handle&, CogServer& cs, SocketManager* mgr) :
 	ServerSocket(mgr),
 	_cserver(cs),
 	_got_first_line(false),
-	_got_http_header(false)
+	_got_http_header(false),
+	_got_websock_header(false),
+	_content_length(0),
+	_host_header("")
 {
 }
 

@@ -81,14 +81,11 @@ ServerSocket::ServerSocket(SocketManager* mgr) :
     _socket(nullptr),
     _do_frame_io(false),
     _is_http_socket(false),
-    _got_websock_header(false),
     _is_mcp_socket(false),
     _is_console(false),
     _is_9p_socket(false),
     _keep_alive(false),
-    _in_barrier(false),
-    _content_length(0),
-    _host_header("")
+    _in_barrier(false)
 {
     _start_time = time(nullptr);
     _last_activity = _start_time;

@@ -67,9 +67,8 @@ protected:
     // implements this; the connection loop calls it for each read.
     virtual std::string get_protocol_line(asio::streambuf&) = 0;
 
-    // WebSocket stuff that users will be interested in.
+    // Which protocol the socket serves.
     bool _is_http_socket;
-    bool _got_websock_header;
     bool _is_mcp_socket;
 
     // Console sockets carry interactive text lines.
@@ -83,10 +82,7 @@ protected:
 
     bool _in_barrier;
 
-    size_t _content_length;
-
     std::string _url;
-    std::string _host_header;  // Host header from HTTP request
 
     /**
      * Connection callback: called whenever a new connection arrives
