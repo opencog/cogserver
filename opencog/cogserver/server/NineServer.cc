@@ -1,7 +1,7 @@
 /*
  * opencog/cogserver/server/NineServer.cc
  *
- * Copyright (c) 2024 OpenCog Foundation
+ * Copyright (c) 2026 Dan Regima
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
