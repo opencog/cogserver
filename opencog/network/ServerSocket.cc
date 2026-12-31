@@ -420,9 +420,8 @@ void ServerSocket::handle_connection(void)
     _last_activity = time(nullptr);
     _status = CLOSE;
 
-    // Perform cleanup at end, if in telnet mode. (9P data is binary
-    // and framed; any leftover partial frame cannot be processed.)
-    if (not _is_http_socket and not _is_9p_socket)
+    // Perform cleanup at end, if in telnet mode.
+    if (_is_console)
     {
         // If the data sent to us is not new-line terminated, then
         // there may still be some bytes sitting in the buffer. Get
