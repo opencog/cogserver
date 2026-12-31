@@ -311,24 +311,8 @@ void ServerSocket::handle_connection(void)
                 continue;
             }
 
-            // 9P frames and MCP JSON-RPC lines are handed to OnLine
-            // as-is; no text line discipline applies.
-            if (_is_9p_socket or _is_mcp_socket)
-            {
-                _status = IWAIT;
-                std::string line = get_protocol_line(_buf);
-
-                _last_activity = time(nullptr);
-                _line_count++;
-                total_line_count++;
-                _status = QUING;
-
-                OnLine(line);
-                continue;
-            }
-
-            // HTTP and websocket sockets. The handshake and body
-            // logic lives in WebServer::OnLine().
+            // HTTP, websocket, 9P and MCP sockets. The handshake and
+            // body logic lives in WebServer::OnLine().
             _status = IWAIT;
             std::string line = get_protocol_line(_buf);
 
