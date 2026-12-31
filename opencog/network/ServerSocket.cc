@@ -334,11 +334,24 @@ void ServerSocket::handle_connection(void)
     {
         try
         {
+            // 9P messages are framed, complete and binary. Read one
+            // whole frame and hand it off as-is, bypassing all
+            // text-based line discipline.
+            if (_is_9p_socket)
+            {
+                _status = IWAIT;
+                std::string line = get_protocol_line(b);
+                _last_activity = time(nullptr);
+                _line_count++;
+                total_line_count++;
+                _status = QUING;
+                OnLine(line);
+                continue;
+            }
+
             _status = IWAIT;
             std::string line;
-            if (_is_9p_socket)
-                line = get_protocol_line(b);
-            else if (_do_frame_io)
+            if (_do_frame_io)
                 line = get_websocket_line();
             else
                 line = get_telnet_line(b);
@@ -346,22 +359,13 @@ void ServerSocket::handle_connection(void)
             // Some local Linux D-Bus daemon desperately wants to
             // talk to us, sending us binary garbage of some kind.
             // Desperately ignore it.
-            if ((not _is_9p_socket) and
-                1 < line.size() and
+            if (1 < line.size() and
                 0x1 == line.c_str()[0] and 0x21 == line.c_str()[1]) break;
 
             _last_activity = time(nullptr);
             _line_count++;
             total_line_count++;
             _status = QUING;
-
-            // 9P messages are framed, complete and binary. Hand them
-            // off as-is, bypassing all text-based line discipline.
-            if (_is_9p_socket)
-            {
-                OnLine(line);
-                continue;
-            }
 
             // Strip off carriage returns. The line already stripped
             // newlines.
