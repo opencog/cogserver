@@ -50,6 +50,55 @@ ConsoleSocket::~ConsoleSocket()
     logger().debug("[ConsoleSocket] destructor finished");
 }
 
+// ==================================================================
+
+typedef asio::buffers_iterator<
+    asio::streambuf::const_buffers_type> bitter;
+
+// See RFC 854
+#define IAC 0xff  // Telnet Interpret As Command
+
+// Goal: if the user types in a ctrl-C or a ctrl-D, we want to
+// react immediately to this. A ctrl-D is just the ascii char 0x4
+// while the ctrl-C is wrapped in a telnet "interpret as command"
+// IAC byte sequence.  Basically, we want to forward all IAC
+// sequences immediately, as well as the ctrl-D.
+//
+std::pair<bitter, bool>
+match_eol_or_escape(bitter begin, bitter end)
+{
+    bool telnet_mode = false;
+    bitter i = begin;
+    while (i != end)
+    {
+        unsigned char c = *i++;
+        if (IAC == c) telnet_mode = true;
+        if (('\n' == c) ||
+            (0x04 == c) || // ASCII EOT End of Transmission (ctrl-D)
+            (telnet_mode && (c <= 0xf0)))
+        {
+            return std::make_pair(i, true);
+        }
+    }
+    return std::make_pair(i, false);
+}
+
+/// Read the console protocol's messages: telnet-style text lines.
+/// Return immediately if a ctrl-C or ctrl-D is found.
+std::string ConsoleSocket::get_protocol_line(asio::streambuf& b)
+{
+    asio::read_until(*_socket, b, match_eol_or_escape);
+    std::istream is(&b);
+    std::string line;
+    std::getline(is, line);
+
+    // Strip off carriage returns. The line already stripped newlines.
+    if (not line.empty() and line[line.length()-1] == '\r') {
+        line.erase(line.end()-1);
+    }
+    return line;
+}
+
 void ConsoleSocket::SetShell(GenericShell* g)
 {
     std::unique_lock<std::mutex> lck(_in_use_mtx);

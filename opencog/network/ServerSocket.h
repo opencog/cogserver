@@ -47,9 +47,6 @@ private:
     // Socket manager handles registration and coordination
     SocketManager* _socket_manager;
 
-    // Read a newline-delimited line of text from socket.
-    std::string get_telnet_line(asio::streambuf&);
-
     // Read a newline-delimited line, without the ctrl-C/ctrl-D
     // handling; used for plain HTTP lines.
     std::string get_plain_line(asio::streambuf&);

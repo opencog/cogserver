@@ -244,53 +244,6 @@ void ServerSocket::set_connection(asio::ip::tcp::socket* sock)
 
 // ==================================================================
 
-typedef asio::buffers_iterator<
-    asio::streambuf::const_buffers_type> bitter;
-
-// See RFC 854
-#define IAC 0xff  // Telnet Interpret As Command
-
-// Goal: if the user types in a ctrl-C or a ctrl-D, we want to
-// react immediately to this. A ctrl-D is just the ascii char 0x4
-// while the ctrl-C is wrapped in a telnet "interpret as command"
-// IAC byte sequence.  Basically, we want to forward all IAC
-// sequences immediately, as well as the ctrl-D.
-//
-std::pair<bitter, bool>
-match_eol_or_escape(bitter begin, bitter end)
-{
-    bool telnet_mode = false;
-    bitter i = begin;
-    while (i != end)
-    {
-        unsigned char c = *i++;
-        if (IAC == c) telnet_mode = true;
-        if (('\n' == c) ||
-            (0x04 == c) || // ASCII EOT End of Transmission (ctrl-D)
-            (telnet_mode && (c <= 0xf0)))
-        {
-            return std::make_pair(i, true);
-        }
-    }
-    return std::make_pair(i, false);
-}
-
-/// Read a single newline-delimited line from the socket.
-/// Return immediately if a ctrl-C or ctrl-D is found.
-std::string ServerSocket::get_telnet_line(asio::streambuf& b)
-{
-    asio::read_until(*_socket, b, match_eol_or_escape);
-    std::istream is(&b);
-    std::string line;
-    std::getline(is, line);
-
-    // Strip off carriage returns. The line already stripped newlines.
-    if (not line.empty() and line[line.length()-1] == '\r') {
-        line.erase(line.end()-1);
-    }
-    return line;
-}
-
 /// Read a single newline-delimited line from the socket.
 std::string ServerSocket::get_plain_line(asio::streambuf& b)
 {
@@ -378,7 +331,7 @@ void ServerSocket::handle_connection(void)
             if (_is_console)
             {
                 _status = IWAIT;
-                std::string line = get_telnet_line(b);
+                std::string line = get_protocol_line(b);
 
                 // Some local Linux D-Bus daemon desperately wants to
                 // talk to us, sending us binary garbage of some kind.

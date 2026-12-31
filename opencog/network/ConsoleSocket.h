@@ -57,6 +57,10 @@ private:
 protected:
     GenericShell* _shell;
 
+    // The console protocol reads telnet-style text lines, returning
+    // immediately on ctrl-C or ctrl-D.
+    virtual std::string get_protocol_line(asio::streambuf&);
+
     /** Status printing */
     virtual std::string connection_header(void);
     virtual std::string connection_stats(void);
