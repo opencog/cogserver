@@ -97,7 +97,7 @@ void NineServer::OnLine(const std::string& line)
 // no text-based line discipline is applied.
 void NineServer::handle_connection(void)
 {
-	prctl(PR_SET_NAME, "cogserv:connect", 0, 0, 0);
+	prctl(PR_SET_NAME, "p9serv:connect", 0, 0, 0);
 	_tid = gettid();
 	_pth = pthread_self();
 	logger().debug("NineServer::handle_connection()");
