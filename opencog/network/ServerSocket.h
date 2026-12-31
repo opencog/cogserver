@@ -51,18 +51,10 @@ private:
     // handling; used for plain HTTP lines.
     std::string get_plain_line(asio::streambuf&);
 
-    // Read _content_length bytes
-    std::string get_http_body(asio::streambuf&);
-
     // Send an asio buffer that has data in it.
     void Send(const asio::const_buffer&);
 
-    // WebSocket state machine; unused in the telnet interface.
-    bool _got_first_line;
-    bool _got_http_header;
-    bool _do_frame_io;
-    std::string _webkey;
-    void HandshakeLine(const std::string&);
+    // WebSocket framing; unused in the telnet interface.
     std::string get_websocket_data(void);
     std::string get_websocket_line(void);
     void send_websocket_pong(void);
@@ -73,9 +65,17 @@ protected:
     // that override get_protocol_line() read it directly.
     asio::ip::tcp::socket* _socket;
 
+    // The connection's read buffer. Reads may over-fill it; leftover
+    // bytes are consumed by the next read or the HTTP body reader.
+    asio::streambuf _buf;
+
+    // Websocket frame mode. Send() frames replies through it; the
+    // stats marker and the socket manager's pong read it too.
+    bool _do_frame_io;
+
     // Read one protocol message from the socket. Derived classes
     // override this to read their own protocol's messages; the
-    // default reads websocket frames or telnet lines.
+    // default reads websocket frames or plain lines.
     virtual std::string get_protocol_line(asio::streambuf&);
 
     // WebSocket stuff that users will be interested in.

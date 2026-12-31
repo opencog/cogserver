@@ -37,9 +37,24 @@ private:
 	// connection is opened; lines and frames are evaluated through it.
 	std::unique_ptr<EvalProvider> _provider;
 
+	// HTTP handshake state.
+	bool _got_first_line;
+	bool _got_http_header;
+	std::string _webkey;
+
+	// Parse the request line and headers; complete the handshake.
+	void HandshakeLine(const std::string&);
+
+	// Read _content_length bytes from the socket.
+	std::string get_http_body(asio::streambuf&);
+
 	// Evaluate one line (or websocket frame) with the given evaluator,
 	// synchronously, on the calling thread, and return the result.
 	std::string eval_line(GenericEval* eval, const std::string& line);
+
+	// Evaluate and reply to one complete request line, websocket
+	// frame or HTTP body.
+	void GetOneLine(const std::string&);
 
 protected:
 	virtual void OnConnection(void);

@@ -79,8 +79,6 @@ static std::mutex _asio_crash;
 ServerSocket::ServerSocket(SocketManager* mgr) :
     _socket(nullptr),
     _socket_manager(mgr),
-    _got_first_line(false),
-    _got_http_header(false),
     _do_frame_io(false),
     _is_http_socket(false),
     _got_websock_header(false),
@@ -254,26 +252,6 @@ std::string ServerSocket::get_plain_line(asio::streambuf& b)
     return line;
 }
 
-/// Read _content_length bytes from the socket.
-std::string ServerSocket::get_http_body(asio::streambuf& b)
-{
-    if (_content_length == 0) return "";
-
-    // Need to read more data
-    if (b.size() < _content_length)
-    {
-        size_t remaining = _content_length - b.size();
-        asio::read(*_socket, b,
-            asio::transfer_exactly(remaining));
-    }
-
-    std::string body;
-    body.resize(_content_length);
-    std::istream is(&b);
-    is.read(&body[0], _content_length);
-    return body;
-}
-
 /// Read one protocol message from the socket: websocket frames when
 /// in frame I/O mode, plain lines otherwise, with carriage returns
 /// stripped. Derived classes override this to read their own
@@ -307,7 +285,6 @@ void ServerSocket::handle_connection(void)
     // telnet sockets have no setup to do.
     if (not _is_http_socket)
         OnConnection();
-    asio::streambuf b;
     while (true)
     {
         try
@@ -316,7 +293,7 @@ void ServerSocket::handle_connection(void)
             if (_is_console)
             {
                 _status = IWAIT;
-                std::string line = get_protocol_line(b);
+                std::string line = get_protocol_line(_buf);
 
                 // Some local Linux D-Bus daemon desperately wants to
                 // talk to us, sending us binary garbage of some kind.
@@ -338,7 +315,7 @@ void ServerSocket::handle_connection(void)
             if (_is_9p_socket or _is_mcp_socket)
             {
                 _status = IWAIT;
-                std::string line = get_protocol_line(b);
+                std::string line = get_protocol_line(_buf);
 
                 _last_activity = time(nullptr);
                 _line_count++;
@@ -349,38 +326,17 @@ void ServerSocket::handle_connection(void)
                 continue;
             }
 
-            // HTTP and websocket sockets.
+            // HTTP and websocket sockets. The handshake and body
+            // logic lives in WebServer::OnLine().
             _status = IWAIT;
-            std::string line = get_protocol_line(b);
+            std::string line = get_protocol_line(_buf);
 
             _last_activity = time(nullptr);
             _line_count++;
             total_line_count++;
             _status = QUING;
 
-            // Do the HTTP header. Bypass until we've received the
-            // full HTTP header.
-            if (not _got_http_header)
-                HandshakeLine(line);
-            if (_got_http_header)
-            {
-                // Process the complete HTTP request
-                // If we're running websockets, then we're doing
-                // frame I/O and we've already got the line.
-                // Otherwise, we use http Content-Length.
-                if (_do_frame_io)
-                    OnLine(line);
-                else
-                {
-                    std::string http_body(get_http_body(b));
-                    OnLine(http_body);
-
-                    // Reset for next HTTP request.
-                    _got_http_header = false;
-                    _got_first_line = false;
-                    _content_length = 0;
-                }
-            }
+            OnLine(line);
         }
         catch (const std::system_error& e)
         {
@@ -393,7 +349,7 @@ void ServerSocket::handle_connection(void)
                     std::error_code ec;
                     size_t avail = _socket->available(ec);
                     if (not ec and 0 < avail) {
-                        asio::read(*_socket, b, asio::transfer_exactly(avail), ec);
+                        asio::read(*_socket, _buf, asio::transfer_exactly(avail), ec);
                         // If we successfully read more data, continue the loop
                         // to process it. Otherwise, break out.
                         if (not ec) continue;
@@ -429,7 +385,7 @@ void ServerSocket::handle_connection(void)
         // strings issued from netcat, that simply did not have
         // newlines at the end. There may be multiple lines buffered,
         // so drain all of them.
-        std::istream is(&b);
+        std::istream is(&_buf);
         std::string line;
         while (std::getline(is, line))
         {
