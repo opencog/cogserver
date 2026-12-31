@@ -79,8 +79,6 @@ protected:
 
     bool _in_barrier;
 
-    std::string _url;
-
     /**
      * Connection callback: called whenever a new connection arrives
      */

@@ -44,6 +44,7 @@ private:
 	std::string _webkey;
 	size_t _content_length;
 	std::string _host_header;  // Host header from HTTP request
+	std::string _url;
 
 	// Parse the request line and headers; complete the handshake.
 	void HandshakeLine(const std::string&);
