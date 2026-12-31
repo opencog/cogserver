@@ -47,13 +47,16 @@ namespace opencog
     }
 
 /**
- * DECLARE_PROVIDER(MODNAME, NAME, GETTER) -- Define the EvalProvider
- * for the NAME evaluator, and MODNAME's get_eval_provider serving it:
- * NAME##Provider serves NAME::GETTER over the module's atomspace, and
- * answers for the module's own command, which it reports as its name.
- * One line per module.
+ * DECLARE_PROVIDER2(MODNAME, NAME, GETTER, EXTRA) -- Define the
+ * EvalProvider for the NAME evaluator, and MODNAME's get_eval_provider
+ * serving it: NAME##Provider serves NAME::GETTER over the module's
+ * atomspace, and answers for the module's own command, which it
+ * reports as its name. EXTRA is slotted into the generated provider
+ * class, for modules that need additional members or methods in it
+ * (e.g. reply-shaping overrides). Modules that need no extras use
+ * DECLARE_PROVIDER, the one-line form without them.
  */
-#define DECLARE_PROVIDER(MODNAME, NAME, GETTER)                         \
+#define DECLARE_PROVIDER2(MODNAME, NAME, GETTER, EXTRA)                 \
 class NAME##Provider : public EvalProvider                              \
 {                                                                       \
     Handle _hcsn;                                                       \
@@ -66,6 +69,7 @@ public:                                                                 \
     {                                                                   \
         return NAME::GETTER(AtomSpaceCast(_hcsn->getAtomSpace()));      \
     }                                                                   \
+    EXTRA                                                               \
 };                                                                      \
                                                                         \
 EvalProvider* MODNAME::get_eval_provider(const std::string& command)    \
@@ -74,6 +78,9 @@ EvalProvider* MODNAME::get_eval_provider(const std::string& command)    \
         return new NAME##Provider(_hcsn, shelloutRequest::info().id);   \
     return nullptr;                                                     \
 }
+
+#define DECLARE_PROVIDER(MODNAME, NAME, GETTER) \
+    DECLARE_PROVIDER2(MODNAME, NAME, GETTER, )
 
 /**
  * This class defines the base abstract class that should be extended

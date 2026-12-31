@@ -100,6 +100,8 @@ JsonShellModule::shelloutRequest::execute(void)
 	return true;
 }
 
-DECLARE_PROVIDER(JsonShellModule, JsonEval, get_evaluator);
+// JSON results are carried as application/json.
+DECLARE_PROVIDER2(JsonShellModule, JsonEval, get_evaluator,
+	virtual std::string get_content_type() const { return "application/json"; });
 
 /* ===================== END OF FILE ============================ */

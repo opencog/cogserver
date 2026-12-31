@@ -100,6 +100,12 @@ McpShellModule::shelloutRequest::execute(void)
 	return true;
 }
 
-DECLARE_PROVIDER(McpShellModule, McpEval, get_evaluator);
+// MCP results are JSON-RPC: application/json, and an empty result
+// is a notification acknowledgement: 202 Accepted, no body (MCP
+// Streamable HTTP).
+DECLARE_PROVIDER2(McpShellModule, McpEval, get_evaluator,
+	virtual std::string get_content_type() const { return "application/json"; }
+	virtual int get_status(const std::string& result) const
+	{ return result.empty() ? 202 : 200; });
 
 /* ===================== END OF FILE ============================ */

@@ -240,4 +240,70 @@ public:
 		// Should get HTTP 501 Not Implemented
 		TS_ASSERT(response.find("HTTP/1.1 501 Not Implemented") != std::string::npos);
 	}
+
+#ifdef HAVE_MCP
+	// An MCP notification gets no JSON-RPC reply; per the MCP
+	// Streamable HTTP spec, it is acknowledged with 202 and no body.
+	void test_http_mcp_notification()
+	{
+		int sockfd = connect_to_server(18681);
+		TS_ASSERT_LESS_THAN(0, sockfd);
+
+		std::string body =
+			"{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}";
+		std::string request =
+			"POST /mcp HTTP/1.1\r\n"
+			"Host: localhost\r\n"
+			"Content-Length: " + std::to_string(body.size()) + "\r\n"
+			"\r\n" + body;
+		std::string response = send_and_receive(sockfd, request);
+
+		close(sockfd);
+
+		TS_ASSERT(response.find("HTTP/1.1 202 Accepted") != std::string::npos);
+		TS_ASSERT(response.find("Content-Length: 0") != std::string::npos);
+	}
+
+	// MCP results are JSON-RPC, carried as application/json.
+	void test_http_mcp_content_type()
+	{
+		int sockfd = connect_to_server(18681);
+		TS_ASSERT_LESS_THAN(0, sockfd);
+
+		std::string body =
+			"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\","
+			"\"params\":{\"protocolVersion\":\"2025-06-18\","
+			"\"capabilities\":{}}}";
+		std::string request =
+			"POST /mcp HTTP/1.1\r\n"
+			"Host: localhost\r\n"
+			"Content-Length: " + std::to_string(body.size()) + "\r\n"
+			"\r\n" + body;
+		std::string response = send_and_receive(sockfd, request);
+
+		close(sockfd);
+
+		TS_ASSERT(response.find("HTTP/1.1 200 OK") != std::string::npos);
+		TS_ASSERT(response.find("Content-Type: application/json") != std::string::npos);
+	}
+#endif
+
+	// JSON results are carried as application/json.
+	void test_http_json_content_type()
+	{
+		int sockfd = connect_to_server(18681);
+		TS_ASSERT_LESS_THAN(0, sockfd);
+
+		std::string body = "{\"command\":\"version\"}";
+		std::string request =
+			"POST /json HTTP/1.1\r\n"
+			"Host: localhost\r\n"
+			"Content-Length: " + std::to_string(body.size()) + "\r\n"
+			"\r\n" + body;
+		std::string response = send_and_receive(sockfd, request);
+
+		close(sockfd);
+
+		TS_ASSERT(response.find("Content-Type: application/json") != std::string::npos);
+	}
 };
