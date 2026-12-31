@@ -10,7 +10,7 @@
 
 #include <string>
 
-#include <opencog/network/ConsoleSocket.h>
+#include <opencog/network/ServerSocket.h>
 #include <opencog/cogserver/mcp-eval/McpEval.h>
 
 namespace opencog
@@ -22,7 +22,7 @@ namespace opencog
 /**
  * This class implements a simple Model Context Protocol MCP server.
  */
-class MCPServer : public ConsoleSocket
+class MCPServer : public ServerSocket
 {
 private:
 	Handle _hcsn;

@@ -20,7 +20,7 @@
 using namespace opencog;
 
 MCPServer::MCPServer(const Handle& hcsn, SocketManager* mgr) :
-	ConsoleSocket(mgr),
+	ServerSocket(mgr),
 	_hcsn(hcsn)
 {
 	_eval = nullptr;
@@ -33,33 +33,17 @@ MCPServer::~MCPServer()
 
 // ==================================================================
 
-// Called before any data is sent/received.
-// We arrive here if MCP is NOT being started from a shell.
-// This is in fact the usual or intended usage, as the only MCP shell
-// users will be coders who are debugging stuff. But there's a catch:
-// the shell automatically provides an evaluator. No shell means no
-// evaluator, so we have to make one for ourself.
-//
+// Called before any data is sent/received. No shell is involved,
+// so make an evaluator for ourself.
 void MCPServer::OnConnection(void)
 {
 	logger().info("MCP Client connected");
-
-	// If there's no shell, then set up an evaluator for ourself.
-	if (nullptr == _shell)
-		_eval = McpEval::get_evaluator(AtomSpaceCast(_hcsn->getAtomSpace()));
+	_eval = McpEval::get_evaluator(AtomSpaceCast(_hcsn->getAtomSpace()));
 }
 
 // Called for each newline-terminated line received.
 void MCPServer::OnLine(const std::string& line)
 {
-	// If there's a shell, just use the shell evaluator.
-	if (_shell)
-	{
-		_shell->eval(line);
-		return;
-	}
-
-	// No shell? Do it ourself.
 #ifdef ONE_JSON_OBJECT_PER_LINE
 	_eval->begin_eval();
 	_eval->eval_expr(buffer.substr(start));

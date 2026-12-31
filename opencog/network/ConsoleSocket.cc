@@ -18,6 +18,7 @@ using namespace opencog;
 ConsoleSocket::ConsoleSocket(SocketManager* mgr) :
     ServerSocket(mgr)
 {
+    act_as_console();
     _shell = nullptr;
     _use_count = 0;
 }

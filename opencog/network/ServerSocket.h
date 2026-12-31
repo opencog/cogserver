@@ -86,6 +86,9 @@ protected:
     bool _got_websock_header;
     bool _is_mcp_socket;
 
+    // Console sockets carry interactive text lines.
+    bool _is_console;
+
     // 9P2000 sockets carry length-prefixed binary messages.
     bool _is_9p_socket;
 
@@ -126,6 +129,7 @@ public:
     virtual ~ServerSocket();
     void act_as_http_socket(void) { _is_http_socket = true; }
     void act_as_mcp(void) { _is_mcp_socket = true; }
+    void act_as_console(void) { _is_console = true; }
 
     /**
      * Mark this socket as 9P2000. The 9P read loop lives in

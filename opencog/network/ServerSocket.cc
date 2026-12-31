@@ -85,6 +85,7 @@ ServerSocket::ServerSocket(SocketManager* mgr) :
     _is_http_socket(false),
     _got_websock_header(false),
     _is_mcp_socket(false),
+    _is_console(false),
     _is_9p_socket(false),
     _keep_alive(false),
     _in_barrier(false),
@@ -373,8 +374,8 @@ void ServerSocket::handle_connection(void)
                 continue;
             }
 
-            // Telnet sockets: newline-terminated text lines.
-            if (not _is_http_socket)
+            // Console sockets: newline-terminated text lines.
+            if (_is_console)
             {
                 _status = IWAIT;
                 std::string line = get_telnet_line(b);
@@ -384,6 +385,21 @@ void ServerSocket::handle_connection(void)
                 // Desperately ignore it.
                 if (1 < line.size() and
                     0x1 == line.c_str()[0] and 0x21 == line.c_str()[1]) break;
+
+                _last_activity = time(nullptr);
+                _line_count++;
+                total_line_count++;
+                _status = QUING;
+
+                OnLine(line);
+                continue;
+            }
+
+            // MCP sockets: newline-terminated JSON-RPC lines.
+            if (_is_mcp_socket)
+            {
+                _status = IWAIT;
+                std::string line = get_protocol_line(b);
 
                 _last_activity = time(nullptr);
                 _line_count++;
