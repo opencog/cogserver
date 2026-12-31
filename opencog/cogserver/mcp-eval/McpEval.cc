@@ -42,6 +42,7 @@ McpEval::McpEval(const AtomSpacePtr& asp)
 {
 	_started = false;
 	_done = false;
+	_headers_http = false;
 }
 
 // Helper function to convert Json::Value to compact string
@@ -176,6 +177,59 @@ static void shape_modern_result(const std::string& method, Json::Value& response
 	}
 }
 
+// SEP-2243 value encoding: a header value that cannot be represented
+// safely as plain ASCII arrives as =?base64?<payload>?=, with the
+// markers case-sensitive. Plain values are used as-is. Returns false
+// on malformed base64.
+static bool decode_mcp_header_value(const std::string& value, std::string& decoded)
+{
+	static const std::string prefix = "=?base64?";
+	static const std::string suffix = "?=";
+
+	if (value.size() <= prefix.size() + suffix.size() ||
+	    value.compare(0, prefix.size(), prefix) != 0 ||
+	    value.compare(value.size() - suffix.size(), suffix.size(), suffix) != 0)
+	{
+		decoded = value;
+		return true;
+	}
+
+	// Padding may only appear at the very end.
+	std::string body = value.substr(prefix.size(),
+	                            value.size() - prefix.size() - suffix.size());
+	size_t body_len = body.size();
+	while (body_len > 0 && '=' == body[body_len - 1]) body_len--;
+	body = body.substr(0, body_len);
+	if (std::string::npos != body.find('=')) return false;
+
+	// Reverse lookup, built per call (cheap; no shared mutable state).
+	static const char alphabet[] =
+		"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+	int reverse[256];
+	for (int i = 0; i < 256; i++) reverse[i] = -1;
+	for (int i = 0; i < 64; i++) reverse[(unsigned char)alphabet[i]] = i;
+
+	decoded.clear();
+	int buffer = 0;
+	int bits = 0;
+	for (char c : body)
+	{
+		int v = reverse[(unsigned char)c];
+		if (v < 0) return false;
+		buffer = (buffer << 6) | v;
+		bits += 6;
+		if (bits >= 8)
+		{
+			bits -= 8;
+			decoded.push_back(static_cast<char>((buffer >> bits) & 0xFF));
+		}
+	}
+	// Leftover padding residue (2 or 4 bits) is fine; a dangling 6-bit
+	// group means the payload length is invalid.
+	if (bits >= 6) return false;
+	return true;
+}
+
 // Helper function to publish a resource file as MCP resource response
 static bool publish_resource(const std::string& doc_base,
                               const std::string& uri,
@@ -205,6 +259,15 @@ static bool publish_resource(const std::string& doc_base,
 
 McpEval::~McpEval()
 {
+}
+
+void McpEval::set_request_headers(bool http, const std::string& protocol_version,
+                                  const std::string& method, const std::string& name)
+{
+	_headers_http = http;
+	_header_protocol_version = protocol_version;
+	_header_method = method;
+	_header_name = name;
 }
 
 /* ============================================================== */
@@ -371,6 +434,82 @@ void McpEval::eval_expr(const std::string &expr)
 				_result = json_to_string(response) + "\n";
 				_done = true;
 				return;
+			}
+
+			// SEP-2243 standard headers: required on plain HTTP, and
+			// cross-checked against the body. Other transports carry
+			// no headers; the rules apply only when http=true.
+			if (_headers_http)
+			{
+				std::string declared_version = meta[kMetaProtocolVersion].asString();
+				std::string mismatch;
+
+				if (_header_protocol_version.empty())
+				{
+					mismatch = "MCP-Protocol-Version header missing";
+				}
+				else if (_header_protocol_version != declared_version)
+				{
+					mismatch = "MCP-Protocol-Version header value '" +
+						_header_protocol_version + "' does not match body value '" +
+						declared_version + "'";
+				}
+				else if (_header_method.empty())
+				{
+					mismatch = "Mcp-Method header missing";
+				}
+				else if (_header_method != method)
+				{
+					mismatch = "Mcp-Method header value '" + _header_method +
+						"' does not match body value '" + method + "'";
+				}
+				else if ("tools/call" == method || "resources/read" == method)
+				{
+					std::string body_name;
+					if ("tools/call" == method)
+					{
+						body_name = (params.isMember("name") && params["name"].isString()) ?
+							params["name"].asString() : "";
+					}
+					else
+					{
+						body_name = (params.isMember("uri") && params["uri"].isString()) ?
+							params["uri"].asString() : "";
+					}
+
+					std::string header_name;
+					if (_header_name.empty())
+					{
+						mismatch = "Mcp-Name header missing";
+					}
+					else if (!decode_mcp_header_value(_header_name, header_name))
+					{
+						mismatch = "Mcp-Name header value is not valid";
+					}
+					else if (header_name != body_name)
+					{
+						mismatch = "Mcp-Name header value '" + _header_name +
+							"' does not match body value '" + body_name + "'";
+					}
+				}
+
+				if (!mismatch.empty())
+				{
+					// Notifications never get a reply, even on error.
+					if (is_notification)
+					{
+						_result = "";
+						_done = true;
+						return;
+					}
+
+					response["error"]["code"] = -32020;
+					response["error"]["message"] = "Header mismatch: " + mismatch;
+					logger().debug("[McpEval] replying: %s", json_to_string(response).c_str());
+					_result = json_to_string(response) + "\n";
+					_done = true;
+					return;
+				}
 			}
 		}
 

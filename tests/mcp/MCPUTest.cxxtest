@@ -159,12 +159,14 @@ public:
 		return send_http_request(request.str());
 	}
 
-	std::string http_post(const std::string& path, const std::string& body)
+	std::string http_post(const std::string& path, const std::string& body,
+	                      const std::string& extra_headers = "")
 	{
 		std::stringstream request;
 		request << "POST " << path << " HTTP/1.1\r\n";
 		request << "Host: localhost:17446\r\n";
 		request << "Content-Type: application/json\r\n";
+		request << extra_headers;
 		request << "Content-Length: " << body.length() << "\r\n";
 		request << "\r\n";
 		request << body;
@@ -445,19 +447,126 @@ public:
 		logger().debug("END TEST: %s", __FUNCTION__);
 	}
 
-	// The modern envelope works over real HTTP too.
+	// SEP-2243 standard headers on a modern (envelope) request:
+	// required over HTTP, cross-checked against the body, and decoded
+	// from the base64 sentinel when needed. Transports without
+	// headers, and legacy-era requests, skip the rules entirely.
+	void test_sep2243_header_validation()
+	{
+		logger().debug("BEGIN TEST: %s", __FUNCTION__);
+
+		McpEval* ev = McpEval::get_evaluator(asp);
+		const std::string meta =
+			"\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":"
+			"\"2026-07-28\","
+			"\"io.modelcontextprotocol/clientCapabilities\":{}}";
+		const std::string discover =
+			"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"server/discover\","
+			"\"params\":{" + meta + "}}\n";
+
+		// Matching headers: served normally.
+		ev->set_request_headers(true, "2026-07-28", "server/discover", "");
+		std::string r = mcp_eval(ev, discover);
+		TS_ASSERT(r.find("\"result\"") != std::string::npos);
+		TS_ASSERT(r.find("-32020") == std::string::npos);
+
+		// Protocol-version header disagreeing with the body.
+		ev->set_request_headers(true, "2025-06-18", "server/discover", "");
+		r = mcp_eval(ev, discover);
+		TS_ASSERT(r.find("-32020") != std::string::npos);
+
+		// Method header disagreeing with the body.
+		ev->set_request_headers(true, "2026-07-28", "tools/list", "");
+		r = mcp_eval(ev, discover);
+		TS_ASSERT(r.find("-32020") != std::string::npos);
+
+		// Missing required headers.
+		ev->set_request_headers(true, "", "server/discover", "");
+		r = mcp_eval(ev, discover);
+		TS_ASSERT(r.find("-32020") != std::string::npos);
+		ev->set_request_headers(true, "2026-07-28", "", "");
+		r = mcp_eval(ev, discover);
+		TS_ASSERT(r.find("-32020") != std::string::npos);
+
+		// A transport without headers: the rules do not apply.
+		ev->set_request_headers(false, "garbage", "garbage", "garbage");
+		r = mcp_eval(ev, discover);
+		TS_ASSERT(r.find("\"result\"") != std::string::npos);
+		TS_ASSERT(r.find("-32020") == std::string::npos);
+
+		// Legacy-era requests skip the header rules entirely.
+		ev->set_request_headers(true, "wrong", "wrong", "wrong");
+		r = mcp_eval(ev,
+			"{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"initialize\","
+			"\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{}}}\n");
+		TS_ASSERT(r.find("\"protocolVersion\":\"2025-06-18\"") != std::string::npos);
+		TS_ASSERT(r.find("-32020") == std::string::npos);
+
+		// Mcp-Name cross-check for tools/call: plain value.
+		const std::string call =
+			"{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\","
+			"\"params\":{\"name\":\"echo\",\"arguments\":{\"text\":\"hi\"},"
+			"\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":"
+			"\"2026-07-28\","
+			"\"io.modelcontextprotocol/clientCapabilities\":{}}}}\n";
+		ev->set_request_headers(true, "2026-07-28", "tools/call", "echo");
+		r = mcp_eval(ev, call);
+		TS_ASSERT(r.find("-32020") == std::string::npos);
+		TS_ASSERT(r.find("\"result\"") != std::string::npos);
+
+		// Mismatching Mcp-Name.
+		ev->set_request_headers(true, "2026-07-28", "tools/call", "nope");
+		r = mcp_eval(ev, call);
+		TS_ASSERT(r.find("-32020") != std::string::npos);
+
+		// Missing Mcp-Name on tools/call.
+		ev->set_request_headers(true, "2026-07-28", "tools/call", "");
+		r = mcp_eval(ev, call);
+		TS_ASSERT(r.find("-32020") != std::string::npos);
+
+		// Base64 sentinel: "echo" encodes as "ZWNobw==".
+		ev->set_request_headers(true, "2026-07-28", "tools/call", "=?base64?ZWNobw==?=");
+		r = mcp_eval(ev, call);
+		TS_ASSERT(r.find("-32020") == std::string::npos);
+		TS_ASSERT(r.find("\"result\"") != std::string::npos);
+
+		// Malformed sentinel payload.
+		ev->set_request_headers(true, "2026-07-28", "tools/call", "=?base64?not!base64?=");
+		r = mcp_eval(ev, call);
+		TS_ASSERT(r.find("-32020") != std::string::npos);
+
+		// Clear the header state so later tests start clean.
+		ev->set_request_headers(false, "", "", "");
+
+		logger().debug("END TEST: %s", __FUNCTION__);
+	}
+
+	// The modern envelope works over real HTTP too, carrying the
+	// SEP-2243 headers a conformant client sends alongside it.
 	void test_http_modern_request()
 	{
 		logger().debug("BEGIN TEST: %s", __FUNCTION__);
 
-		std::string r = http_post("/mcp",
+		const std::string body =
 			"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\","
 			"\"params\":{\"_meta\":{"
 			"\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\","
-			"\"io.modelcontextprotocol/clientCapabilities\":{}}}}");
+			"\"io.modelcontextprotocol/clientCapabilities\":{}}}}";
+
+		// Headers are sent lowercase, as real clients do; matching is
+		// case-insensitive.
+		std::string r = http_post("/mcp", body,
+			"mcp-protocol-version: 2026-07-28\r\n"
+			"mcp-method: tools/list\r\n");
 		TS_ASSERT(r.find("HTTP/1.1 200 OK") != std::string::npos);
 		TS_ASSERT(r.find("\"resultType\":\"complete\"") != std::string::npos);
 		TS_ASSERT(r.find("io.modelcontextprotocol/serverInfo") != std::string::npos);
+
+		// A header disagreeing with the body is rejected with -32020.
+		r = http_post("/mcp", body,
+			"mcp-protocol-version: 2025-06-18\r\n"
+			"mcp-method: tools/list\r\n");
+		TS_ASSERT(r.find("-32020") != std::string::npos);
 
 		logger().debug("END TEST: %s", __FUNCTION__);
 	}

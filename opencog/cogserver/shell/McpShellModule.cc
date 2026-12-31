@@ -102,10 +102,31 @@ McpShellModule::shelloutRequest::execute(void)
 
 // MCP results are JSON-RPC: application/json, and an empty result
 // is a notification acknowledgement: 202 Accepted, no body (MCP
-// Streamable HTTP).
+// Streamable HTTP). The provider also hands the SEP-2243 standard
+// headers to McpEval, which cross-checks them against the body.
 DECLARE_PROVIDER2(McpShellModule, McpEval, get_evaluator,
 	virtual std::string get_content_type() const { return "application/json"; }
 	virtual int get_status(const std::string& result) const
-	{ return result.empty() ? 202 : 200; });
+	{ return result.empty() ? 202 : 200; }
+	virtual void begin_request(const HeaderMap& headers, bool is_http););
+
+// SEP-2243 standard headers: extract the ones MCP cross-checks and
+// hand them to McpEval. Only plain-HTTP requests carry headers;
+// websocket frames and the other transports skip the rules.
+void McpEvalProvider::begin_request(const HeaderMap& headers, bool is_http)
+{
+	std::string version;
+	std::string method;
+	std::string name;
+	HeaderMap::const_iterator it;
+	it = headers.find("mcp-protocol-version");
+	if (headers.end() != it) version = it->second;
+	it = headers.find("mcp-method");
+	if (headers.end() != it) method = it->second;
+	it = headers.find("mcp-name");
+	if (headers.end() != it) name = it->second;
+	McpEval::get_evaluator(AtomSpaceCast(_hcsn->getAtomSpace()))
+		->set_request_headers(is_http, version, method, name);
+}
 
 /* ===================== END OF FILE ============================ */

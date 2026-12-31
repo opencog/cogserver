@@ -46,6 +46,10 @@ private:
 	std::string _host_header;  // Host header from HTTP request
 	std::string _url;
 
+	// Every header line of the current request, for the provider
+	// hand-off (begin_request). Cleared per request.
+	HeaderMap _request_headers;
+
 	// Parse the request line and headers; complete the handshake.
 	void HandshakeLine(const std::string&);
 

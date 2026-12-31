@@ -54,6 +54,12 @@ class McpEval : public GenericEval
 		std::vector<std::shared_ptr<McpPlugin>> _plugins;
 		std::unordered_map<std::string, std::shared_ptr<McpPlugin>> _tool_to_plugin;
 
+		// SEP-2243 per-request header state (see set_request_headers).
+		bool _headers_http;
+		std::string _header_protocol_version;
+		std::string _header_method;
+		std::string _header_name;
+
 	public:
 		virtual ~McpEval();
 		virtual std::string get_name(void) const { return "McpEval"; }
@@ -63,6 +69,14 @@ class McpEval : public GenericEval
 		virtual std::string poll_result(void);
 
 		virtual void interrupt(void);
+
+		// Set the per-request HTTP header values (SEP-2243 standard
+		// headers). The provider calls this before each request is
+		// evaluated. http=false means the request did not arrive over
+		// plain HTTP (telnet console, websocket frames, raw-TCP MCP
+		// port), where the header rules do not apply.
+		void set_request_headers(bool http, const std::string& protocol_version,
+		                         const std::string& method, const std::string& name);
 
 		// Plugin registration
 		void register_plugin(std::shared_ptr<McpPlugin> plugin);

@@ -7,6 +7,7 @@
 
 #ifdef HAVE_OPENSSL
 
+#include <cctype>
 #include <string>
 #include <openssl/sha.h>
 
@@ -109,6 +110,12 @@ void WebServer::OnConnection(void)
 		Send(response);
 		throw SilentException();
 	}
+
+	// Hand the request's headers to the provider before any
+	// evaluation; providers that inspect headers (MCP) read them
+	// from there. A websocket upgrade carries no per-request
+	// headers, so is_http is false for it.
+	_provider->begin_request(_request_headers, not _got_websock_header);
 
 	logger().debug("Opened %s %s",
 		_got_websock_header ? "WebSocket" : "HTTP", cmdName.c_str());
@@ -239,6 +246,23 @@ void WebServer::HandshakeLine(const std::string& line)
 	// Extract stuff from the header the client is sending us.
 	if (not _got_http_header)
 	{
+		// Capture every header line for the provider hand-off.
+		// WebServer owns no header names; the provider decides which
+		// it cares about. Names are lowercased for case-insensitive
+		// lookup; values are trimmed of surrounding whitespace.
+		size_t colon = line.find(':');
+		if (std::string::npos != colon)
+		{
+			std::string name = line.substr(0, colon);
+			for (char& c : name) c = tolower((unsigned char)c);
+			std::string value = line.substr(colon + 1);
+			size_t b = value.find_first_not_of(" \t\r");
+			size_t e = value.find_last_not_of(" \t\r");
+			if (std::string::npos == b) value.clear();
+			else value = value.substr(b, e - b + 1);
+			_request_headers[name] = value;
+		}
+
 		static const char* CLen = "Content-Length: ";
 		if (0 == line.compare(0, strlen(CLen), CLen))
 			{ _content_length = std::stoi(line.substr(strlen(CLen))); return; }
@@ -371,6 +395,7 @@ std::string WebServer::get_protocol_line(asio::streambuf& b)
 		_got_http_header = false;
 		_got_first_line = false;
 		_content_length = 0;
+		_request_headers.clear();
 		return body;
 	}
 }
