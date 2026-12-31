@@ -77,9 +77,6 @@ protected:
     // 9P2000 sockets carry length-prefixed binary messages.
     bool _is_9p_socket;
 
-    // KeepAlive connections will repeatedly send HTTP headers.
-    bool _keep_alive;
-
     bool _in_barrier;
 
     std::string _url;

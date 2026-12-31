@@ -84,7 +84,6 @@ ServerSocket::ServerSocket(SocketManager* mgr) :
     _is_mcp_socket(false),
     _is_console(false),
     _is_9p_socket(false),
-    _keep_alive(false),
     _in_barrier(false)
 {
     _start_time = time(nullptr);

@@ -188,7 +188,7 @@ static std::string base64_encode(unsigned char* buf, int len)
 /// it, then upgrade to websockets i.e. perform the magic-key exchange,
 /// etc. Upon upgrade, the socket is ready to send and receive websocket
 /// frames. Otherwise, treat the socket as an ordinary telnet-like
-/// socket, with keep-alive set. In either case, the remaining I/O gets
+/// socket. In either case, the remaining I/O gets
 /// routed to some shell handler, depending on the URL.
 void WebServer::HandshakeLine(const std::string& line)
 {
@@ -249,10 +249,6 @@ void WebServer::HandshakeLine(const std::string& line)
 		static const char* host_lower = "host: ";
 		if (0 == line.compare(0, strlen(host_lower), host_lower))
 			{ _host_header = line.substr(strlen(host_lower)); return; }
-
-		static const char* kpal = "connection: keep-alive";
-		if (0 == line.compare(0, strlen(kpal), kpal))
-			{ _keep_alive = true; return; }
 
 		static const char* upg = "Upgrade: websocket";
 		if (0 == line.compare(0, strlen(upg), upg))
