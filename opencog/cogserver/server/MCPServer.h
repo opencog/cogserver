@@ -32,6 +32,10 @@ protected:
 	virtual void OnConnection(void);
 	virtual void OnLine (const std::string&);
 
+	// Read the MCP protocol's messages: newline-terminated
+	// JSON-RPC lines.
+	virtual std::string get_protocol_line(asio::streambuf&);
+
 public:
     MCPServer(const Handle&, SocketManager*);
     ~MCPServer();

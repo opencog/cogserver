@@ -48,6 +48,13 @@ private:
 	// Read _content_length bytes from the socket.
 	std::string get_http_body(asio::streambuf&);
 
+	// Read one protocol message: websocket frames when in frame I/O
+	// mode, plain lines otherwise, with carriage returns stripped.
+	virtual std::string get_protocol_line(asio::streambuf&);
+
+	// Read a newline-delimited line from the socket.
+	std::string get_plain_line(asio::streambuf&);
+
 	// Evaluate one line (or websocket frame) with the given evaluator,
 	// synchronously, on the calling thread, and return the result.
 	std::string eval_line(GenericEval* eval, const std::string& line);

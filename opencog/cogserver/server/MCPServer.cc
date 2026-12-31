@@ -132,5 +132,23 @@ void MCPServer::OnLine(const std::string& line)
 	}
 }
 
+// ==================================================================
+
+/// Read the MCP protocol's messages: newline-terminated JSON-RPC
+/// lines, with carriage returns stripped.
+std::string MCPServer::get_protocol_line(asio::streambuf& b)
+{
+	asio::read_until(*_socket, b, '\n');
+	std::istream is(&b);
+	std::string line;
+	std::getline(is, line);
+
+	// Strip off carriage returns. The line already stripped newlines.
+	if (not line.empty() and line[line.length()-1] == '\r') {
+		line.erase(line.end()-1);
+	}
+	return line;
+}
+
 #endif // HAVE_MCP
 // ==================================================================

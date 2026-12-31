@@ -47,16 +47,11 @@ private:
     // Socket manager handles registration and coordination
     SocketManager* _socket_manager;
 
-    // Read a newline-delimited line, without the ctrl-C/ctrl-D
-    // handling; used for plain HTTP lines.
-    std::string get_plain_line(asio::streambuf&);
-
     // Send an asio buffer that has data in it.
     void Send(const asio::const_buffer&);
 
     // WebSocket framing; unused in the telnet interface.
     std::string get_websocket_data(void);
-    std::string get_websocket_line(void);
     void send_websocket_pong(void);
     void send_websocket(const std::string&);
 
@@ -73,10 +68,12 @@ protected:
     // stats marker and the socket manager's pong read it too.
     bool _do_frame_io;
 
-    // Read one protocol message from the socket. Derived classes
-    // override this to read their own protocol's messages; the
-    // default reads websocket frames or plain lines.
-    virtual std::string get_protocol_line(asio::streambuf&);
+    // Read one websocket frame (text data).
+    std::string get_websocket_line(void);
+
+    // Read one protocol message from the socket. Every protocol
+    // implements this; the connection loop calls it for each read.
+    virtual std::string get_protocol_line(asio::streambuf&) = 0;
 
     // WebSocket stuff that users will be interested in.
     bool _is_http_socket;

@@ -356,6 +356,35 @@ std::string WebServer::get_http_body(asio::streambuf& b)
 	return body;
 }
 
+// ==================================================================
+
+/// Read one protocol message: websocket frames when in frame I/O
+/// mode, plain lines otherwise, with carriage returns stripped.
+std::string WebServer::get_protocol_line(asio::streambuf& b)
+{
+	std::string line;
+	if (_do_frame_io)
+		line = get_websocket_line();
+	else
+		line = get_plain_line(b);
+
+	// Strip off carriage returns. The line already stripped newlines.
+	if (not line.empty() and line[line.length()-1] == '\r') {
+		line.erase(line.end()-1);
+	}
+	return line;
+}
+
+/// Read a single newline-delimited line from the socket.
+std::string WebServer::get_plain_line(asio::streambuf& b)
+{
+	asio::read_until(*_socket, b, '\n');
+	std::istream is(&b);
+	std::string line;
+	std::getline(is, line);
+	return line;
+}
+
 
 // ==================================================================
 
