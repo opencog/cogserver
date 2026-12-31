@@ -570,4 +570,86 @@ public:
 
 		logger().debug("END TEST: %s", __FUNCTION__);
 	}
+
+	// HTTP status mapping for JSON-RPC errors: protocol errors map to
+	// 400/404 on modern requests; legacy requests keep 200.
+	void test_http_status_mapping()
+	{
+		logger().debug("BEGIN TEST: %s", __FUNCTION__);
+
+		McpEval* ev = McpEval::get_evaluator(asp);
+		ev->set_request_headers(false, "", "", "");
+		const std::string meta =
+			"\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":"
+			"\"2026-07-28\","
+			"\"io.modelcontextprotocol/clientCapabilities\":{}}";
+
+		// Modern initialize is not in the modern registry: -32601 -> 404.
+		std::string r = mcp_eval(ev,
+			"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{" + meta + "}}\n");
+		TS_ASSERT(r.find("-32601") != std::string::npos);
+		TS_ASSERT(ev->http_status_for(r) == 404);
+
+		// Legacy unknown method: -32601, but legacy keeps 200.
+		r = mcp_eval(ev,
+			"{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"no_such_method\",\"params\":{}}\n");
+		TS_ASSERT(r.find("-32601") != std::string::npos);
+		TS_ASSERT(ev->http_status_for(r) == 200);
+
+		// Modern unsupported version: -32022 -> 400.
+		r = mcp_eval(ev,
+			"{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/list\",\"params\":{\"_meta\":"
+			"{\"io.modelcontextprotocol/protocolVersion\":\"2027-01-01\","
+			"\"io.modelcontextprotocol/clientCapabilities\":{}}}}\n");
+		TS_ASSERT(r.find("-32022") != std::string::npos);
+		TS_ASSERT(ev->http_status_for(r) == 400);
+
+		// Modern header mismatch: -32020 -> 400.
+		ev->set_request_headers(true, "2025-06-18", "tools/list", "");
+		r = mcp_eval(ev,
+			"{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/list\",\"params\":{" + meta + "}}\n");
+		TS_ASSERT(r.find("-32020") != std::string::npos);
+		TS_ASSERT(ev->http_status_for(r) == 400);
+		ev->set_request_headers(false, "", "", "");
+
+		// Modern success: not an error -> 200.
+		r = mcp_eval(ev,
+			"{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/list\",\"params\":{" + meta + "}}\n");
+		TS_ASSERT(r.find("\"result\"") != std::string::npos);
+		TS_ASSERT(ev->http_status_for(r) == 200);
+
+		logger().debug("END TEST: %s", __FUNCTION__);
+	}
+
+	// The same mapping over real HTTP: the status line carries 400/404.
+	void test_http_error_status()
+	{
+		logger().debug("BEGIN TEST: %s", __FUNCTION__);
+
+		// Modern unsupported version -> -32022 -> HTTP 400.
+		std::string r = http_post("/mcp",
+			"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{\"_meta\":"
+			"{\"io.modelcontextprotocol/protocolVersion\":\"2027-01-01\","
+			"\"io.modelcontextprotocol/clientCapabilities\":{}}}}",
+			"mcp-protocol-version: 2027-01-01\r\n"
+			"mcp-method: tools/list\r\n");
+		TS_ASSERT(r.find("HTTP/1.1 400 Bad Request") != std::string::npos);
+
+		// Modern initialize (not in the modern registry) -> -32601 -> HTTP 404.
+		r = http_post("/mcp",
+			"{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"initialize\",\"params\":{\"_meta\":"
+			"{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\","
+			"\"io.modelcontextprotocol/clientCapabilities\":{}}}}",
+			"mcp-protocol-version: 2026-07-28\r\n"
+			"mcp-method: initialize\r\n");
+		TS_ASSERT(r.find("HTTP/1.1 404 Not Found") != std::string::npos);
+
+		// Legacy unknown method -> -32601, but legacy keeps HTTP 200.
+		r = http_post("/mcp",
+			"{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"no_such_method\",\"params\":{}}");
+		TS_ASSERT(r.find("HTTP/1.1 200 OK") != std::string::npos);
+		TS_ASSERT(r.find("-32601") != std::string::npos);
+
+		logger().debug("END TEST: %s", __FUNCTION__);
+	}
 };

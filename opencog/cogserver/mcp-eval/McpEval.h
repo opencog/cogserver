@@ -60,6 +60,9 @@ class McpEval : public GenericEval
 		std::string _header_method;
 		std::string _header_name;
 
+		// Era of the request being evaluated (see http_status_for).
+		bool _last_modern;
+
 	public:
 		virtual ~McpEval();
 		virtual std::string get_name(void) const { return "McpEval"; }
@@ -77,6 +80,11 @@ class McpEval : public GenericEval
 		// port), where the header rules do not apply.
 		void set_request_headers(bool http, const std::string& protocol_version,
 		                         const std::string& method, const std::string& name);
+
+		// The HTTP status for a result just produced by eval_expr:
+		// JSON-RPC protocol errors map to HTTP client-error statuses
+		// per the MCP spec. The provider calls this after evaluation.
+		int http_status_for(const std::string& result) const;
 
 		// Plugin registration
 		void register_plugin(std::shared_ptr<McpPlugin> plugin);

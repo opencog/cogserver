@@ -43,6 +43,7 @@ McpEval::McpEval(const AtomSpacePtr& asp)
 	_started = false;
 	_done = false;
 	_headers_http = false;
+	_last_modern = false;
 }
 
 // Helper function to convert Json::Value to compact string
@@ -270,6 +271,47 @@ void McpEval::set_request_headers(bool http, const std::string& protocol_version
 	_header_name = name;
 }
 
+// The HTTP status for a result just produced by eval_expr. The MCP
+// spec requires protocol errors to map to HTTP client-error statuses:
+// -32020 (HeaderMismatch), -32021 (MissingRequiredClientCapability)
+// and -32022 (UnsupportedProtocolVersion) are 400 Bad Request;
+// -32601 (MethodNotFound) is 404 Not Found, but only for a
+// modern-classified request - a legacy request keeps the historical
+// 200. A success, or an error with no mapping, is 200.
+int McpEval::http_status_for(const std::string& result) const
+{
+	Json::Value reply;
+	Json::CharReaderBuilder reader_builder;
+	std::unique_ptr<Json::CharReader> reader(reader_builder.newCharReader());
+	std::string errors;
+
+	if (!reader->parse(result.c_str(), result.c_str() + result.length(),
+	                   &reply, &errors))
+	{
+		return 200;
+	}
+
+	if (!reply.isObject() || !reply.isMember("error") ||
+	    !reply["error"].isObject() || !reply["error"].isMember("code") ||
+	    !reply["error"]["code"].isIntegral())
+	{
+		return 200;
+	}
+
+	int code = reply["error"]["code"].asInt();
+	switch (code)
+	{
+		case -32020:
+		case -32021:
+		case -32022:
+			return 400;
+		case -32601:
+			return _last_modern ? 404 : 200;
+		default:
+			return 200;
+	}
+}
+
 /* ============================================================== */
 /**
  * Evaluate MCP commands.
@@ -353,6 +395,7 @@ void McpEval::eval_expr(const std::string &expr)
 		// cross-check belongs to the HTTP layer.)
 		// -------------------------------------------------------------
 		bool modern_request = params.isMember("_meta");
+		_last_modern = modern_request;
 		if (modern_request)
 		{
 			const Json::Value& meta = params["_meta"];
@@ -886,6 +929,7 @@ std::string McpEval::poll_result()
 void McpEval::begin_eval()
 {
 	_done = false;
+	_last_modern = false;
 }
 
 /* ============================================================== */

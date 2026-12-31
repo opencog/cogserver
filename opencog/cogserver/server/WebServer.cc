@@ -795,6 +795,8 @@ static const char* status_text(int status)
 	{
 		case 200: return "OK";
 		case 202: return "Accepted";
+		case 400: return "Bad Request";
+		case 404: return "Not Found";
 		default: return "OK";
 	}
 }

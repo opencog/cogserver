@@ -107,7 +107,11 @@ McpShellModule::shelloutRequest::execute(void)
 DECLARE_PROVIDER2(McpShellModule, McpEval, get_evaluator,
 	virtual std::string get_content_type() const { return "application/json"; }
 	virtual int get_status(const std::string& result) const
-	{ return result.empty() ? 202 : 200; }
+	{
+		if (result.empty()) return 202;
+		return McpEval::get_evaluator(AtomSpaceCast(_hcsn->getAtomSpace()))
+			->http_status_for(result);
+	}
 	virtual void begin_request(const HeaderMap& headers, bool is_http););
 
 // SEP-2243 standard headers: extract the ones MCP cross-checks and
