@@ -47,11 +47,7 @@ private:
     // Socket manager handles registration and coordination
     SocketManager* _socket_manager;
 
-    // Send an asio buffer that has data in it.
-    void Send(const asio::const_buffer&);
-
     // WebSocket framing; unused in the telnet interface.
-    std::string get_websocket_data(void);
     void send_websocket_pong(void);
     void send_websocket(const std::string&);
 
@@ -64,12 +60,12 @@ protected:
     // bytes are consumed by the next read or the HTTP body reader.
     asio::streambuf _buf;
 
+    // Send an asio buffer that has data in it.
+    void Send(const asio::const_buffer&);
+
     // Websocket frame mode. Send() frames replies through it; the
     // stats marker and the socket manager's pong read it too.
     bool _do_frame_io;
-
-    // Read one websocket frame (text data).
-    std::string get_websocket_line(void);
 
     // Read one protocol message from the socket. Every protocol
     // implements this; the connection loop calls it for each read.

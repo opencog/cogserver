@@ -55,6 +55,12 @@ private:
 	// Read a newline-delimited line from the socket.
 	std::string get_plain_line(asio::streambuf&);
 
+	// Read one websocket frame (text data).
+	std::string get_websocket_line(void);
+
+	// Decode the length and data of one websocket frame.
+	std::string get_websocket_data(void);
+
 	// Evaluate one line (or websocket frame) with the given evaluator,
 	// synchronously, on the calling thread, and return the result.
 	std::string eval_line(GenericEval* eval, const std::string& line);
