@@ -255,12 +255,13 @@ void ServerSocket::handle_connection(void)
     // is complete (HandshakeLine calls OnConnection).
     if (_is_9p_socket or _is_console or _is_mcp_socket)
         OnConnection();
+    asio::streambuf b;
     while (true)
     {
         try
         {
             _status = IWAIT;
-            std::string line = get_protocol_line(_buf);
+            std::string line = get_protocol_line(b);
 
             if (_is_console)
             {
@@ -289,7 +290,7 @@ void ServerSocket::handle_connection(void)
                     std::error_code ec;
                     size_t avail = _socket->available(ec);
                     if (not ec and 0 < avail) {
-                        asio::read(*_socket, _buf, asio::transfer_exactly(avail), ec);
+                        asio::read(*_socket, b, asio::transfer_exactly(avail), ec);
                         // If we successfully read more data, continue the loop
                         // to process it. Otherwise, break out.
                         if (not ec) continue;
@@ -325,7 +326,7 @@ void ServerSocket::handle_connection(void)
         // strings issued from netcat, that simply did not have
         // newlines at the end. There may be multiple lines buffered,
         // so drain all of them.
-        std::istream is(&_buf);
+        std::istream is(&b);
         std::string line;
         while (std::getline(is, line))
         {

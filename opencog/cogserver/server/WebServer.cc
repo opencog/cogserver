@@ -114,37 +114,8 @@ void WebServer::OnConnection(void)
 // Called for each newline-terminated line received.
 void WebServer::OnLine(const std::string& line)
 {
-	// Do the HTTP header. Bypass until we've received the
-	// full HTTP header.
-	if (not _got_http_header)
-		HandshakeLine(line);
-	if (_got_http_header)
-	{
-		// Process the complete HTTP request
-		// If we're running websockets, then we're doing
-		// frame I/O and we've already got the line.
-		// Otherwise, we use http Content-Length.
-		if (_do_frame_io)
-			GetOneLine(line);
-		else
-		{
-			std::string http_body(get_http_body(_buf));
-			GetOneLine(http_body);
-
-			// Reset for next HTTP request.
-			_got_http_header = false;
-			_got_first_line = false;
-			_content_length = 0;
-		}
-	}
-}
-
-// ==================================================================
-
-void WebServer::GetOneLine(const std::string& line)
-{
-	// Evaluate synchronously, one line at a time, on this
-	// connection's thread, through the connection's provider.
+	// Evaluate synchronously, on this connection's thread, through
+	// the connection's provider.
 	std::string result = eval_line(_provider->get_evaluator(), line);
 
 	// WebSocket replies go out as bare frames; Send() performs
@@ -358,21 +329,46 @@ std::string WebServer::get_http_body(asio::streambuf& b)
 
 // ==================================================================
 
-/// Read one protocol message: websocket frames when in frame I/O
-/// mode, plain lines otherwise, with carriage returns stripped.
+/// Read one complete protocol message: websocket frames, or whole
+/// HTTP requests - the header lines are consumed here, and the body
+/// is read when the header is complete.
 std::string WebServer::get_protocol_line(asio::streambuf& b)
 {
-	std::string line;
-	if (_do_frame_io)
-		line = get_websocket_line();
-	else
-		line = get_plain_line(b);
+	while (true)
+	{
+		// Websocket frames are complete messages.
+		if (_do_frame_io)
+		{
+			std::string line = get_websocket_line();
+			// Strip off carriage returns.
+			if (not line.empty() and line[line.length()-1] == '\r') {
+				line.erase(line.end()-1);
+			}
+			return line;
+		}
 
-	// Strip off carriage returns. The line already stripped newlines.
-	if (not line.empty() and line[line.length()-1] == '\r') {
-		line.erase(line.end()-1);
+		// HTTP: consume lines until the header is complete.
+		while (not _got_http_header)
+		{
+			std::string line = get_plain_line(b);
+			if (not line.empty() and line[line.length()-1] == '\r') {
+				line.erase(line.end()-1);
+			}
+			HandshakeLine(line);
+		}
+
+		// The upgrade just completed; the next pass reads frames.
+		if (_do_frame_io)
+			continue;
+
+		// Read the body, and reset for the next request
+		// (keep-alive).
+		std::string body = get_http_body(b);
+		_got_http_header = false;
+		_got_first_line = false;
+		_content_length = 0;
+		return body;
 	}
-	return line;
 }
 
 /// Read a single newline-delimited line from the socket.

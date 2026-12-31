@@ -65,10 +65,6 @@ private:
 	// synchronously, on the calling thread, and return the result.
 	std::string eval_line(GenericEval* eval, const std::string& line);
 
-	// Evaluate and reply to one complete request line, websocket
-	// frame or HTTP body.
-	void GetOneLine(const std::string&);
-
 protected:
 	virtual void OnConnection(void);
 	virtual void OnLine (const std::string&);

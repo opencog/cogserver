@@ -56,10 +56,6 @@ protected:
     // that override get_protocol_line() read it directly.
     asio::ip::tcp::socket* _socket;
 
-    // The connection's read buffer. Reads may over-fill it; leftover
-    // bytes are consumed by the next read or the HTTP body reader.
-    asio::streambuf _buf;
-
     // Send an asio buffer that has data in it.
     void Send(const asio::const_buffer&);
 
