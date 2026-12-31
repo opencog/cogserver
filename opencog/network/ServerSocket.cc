@@ -305,6 +305,16 @@ std::string ServerSocket::get_http_body(asio::streambuf& b)
     return body;
 }
 
+/// Read one protocol message from the socket: websocket frames when
+/// in frame I/O mode, telnet lines otherwise. Derived classes
+/// override this to read their own protocol's messages.
+std::string ServerSocket::get_protocol_line(asio::streambuf& b)
+{
+    if (_do_frame_io)
+        return get_websocket_line();
+    return get_telnet_line(b);
+}
+
 // ==================================================================
 
 // This method is called in a new thread, when a new network connection
@@ -326,7 +336,9 @@ void ServerSocket::handle_connection(void)
         {
             _status = IWAIT;
             std::string line;
-            if (_do_frame_io)
+            if (_is_9p_socket)
+                line = get_protocol_line(b);
+            else if (_do_frame_io)
                 line = get_websocket_line();
             else
                 line = get_telnet_line(b);
@@ -334,13 +346,22 @@ void ServerSocket::handle_connection(void)
             // Some local Linux D-Bus daemon desperately wants to
             // talk to us, sending us binary garbage of some kind.
             // Desperately ignore it.
-            if (1 < line.size() and
+            if ((not _is_9p_socket) and
+                1 < line.size() and
                 0x1 == line.c_str()[0] and 0x21 == line.c_str()[1]) break;
 
             _last_activity = time(nullptr);
             _line_count++;
             total_line_count++;
             _status = QUING;
+
+            // 9P messages are framed, complete and binary. Hand them
+            // off as-is, bypassing all text-based line discipline.
+            if (_is_9p_socket)
+            {
+                OnLine(line);
+                continue;
+            }
 
             // Strip off carriage returns. The line already stripped
             // newlines.
@@ -417,8 +438,9 @@ void ServerSocket::handle_connection(void)
     _last_activity = time(nullptr);
     _status = CLOSE;
 
-    // Perform cleanup at end, if in telnet mode.
-    if (not _is_http_socket)
+    // Perform cleanup at end, if in telnet mode. (9P data is binary
+    // and framed; any leftover partial frame cannot be processed.)
+    if (not _is_http_socket and not _is_9p_socket)
     {
         // If the data sent to us is not new-line terminated, then
         // there may still be some bytes sitting in the buffer. Get

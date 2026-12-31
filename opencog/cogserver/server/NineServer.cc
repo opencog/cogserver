@@ -5,13 +5,9 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-#include <sys/prctl.h>
-#include <unistd.h>
-
 #include <map>
 #include <mutex>
 #include <cstdint>
-#include <time.h>
 
 #include <opencog/util/exceptions.h>
 #include <opencog/util/Logger.h>
@@ -90,94 +86,19 @@ void NineServer::OnLine(const std::string& line)
 
 // ==================================================================
 
-// The 9P read loop, running in its own thread. 9P is port-determined:
-// every connection on the 9P port is 9P from the first byte, so this
-// class overrides handle_connection(), and ServerSocket's loop never
-// sees a 9P socket. Complete 9P frames are handed to OnLine() as-is;
-// no text-based line discipline is applied.
-void NineServer::handle_connection(void)
-{
-	prctl(PR_SET_NAME, "p9serv:connect", 0, 0, 0);
-	_tid = gettid();
-	_pth = pthread_self();
-	logger().debug("NineServer::handle_connection()");
-
-	OnConnection();
-	asio::streambuf b;
-	while (true)
-	{
-		try
-		{
-			_status = IWAIT;
-			std::string line = get_9p_message(b);
-
-			_last_activity = time(nullptr);
-			_line_count++;
-			total_line_count++;
-			_status = QUING;
-
-			// 9P messages are framed, complete and binary. Hand them
-			// off as-is, bypassing all text-based line discipline.
-			OnLine(line);
-		}
-		catch (const std::system_error& e)
-		{
-			if (e.code() == asio::error::eof) {
-				// EOF received, but there may still be data in the
-				// socket buffer. Try to drain it before breaking; a
-				// leftover partial frame cannot be processed, and
-				// will be rejected by get_9p_message().
-				try {
-					std::error_code ec;
-					size_t avail = _socket->available(ec);
-					if (not ec and 0 < avail) {
-						asio::read(*_socket, b,
-							asio::transfer_exactly(avail), ec);
-						// If we successfully read more data, continue
-						// the loop to process it. Otherwise, break.
-						if (not ec) continue;
-					}
-				} catch (...) {}
-				break;
-			} else if (e.code() == asio::error::connection_reset) {
-				break;
-			} else if (e.code() == asio::error::not_connected) {
-				break;
-			} else if (e.code() == asio::error::bad_descriptor) {
-				// We hit this during cogserver shutdown.
-				break;
-			} else {
-				logger().error("NineServer::handle_connection(): Error reading data. Message: %s", e.what());
-			}
-		}
-		catch (const SilentException& e)
-		{
-			break;
-		}
-	}
-
-	_last_activity = time(nullptr);
-	_status = CLOSE;
-
-	logger().debug("NineServer::exiting handle_connection()");
-
-	delete this;
-}
-
-// ==================================================================
-
 // Maximum allowed 9P message size. The actual working message size
 // is negotiated by Tversion/Rversion in some higher layer; this is
 // only a sanity check, protecting against malformed junk arriving
 // on the socket.
 #define MAX_9P_MSIZE (16*1024*1024)
 
-/// Read a single 9P2000 message from the socket. All 9P messages
-/// are binary, and are length-prefixed: `size[4] type[1] tag[2] ...`
-/// where size is a little-endian byte count that includes the four
-/// size bytes themselves. The complete message, including the size
-/// prefix, is returned, so that upper layers can decode it.
-std::string NineServer::get_9p_message(asio::streambuf& b)
+/// Read one protocol message: a single 9P2000 message from the
+/// socket. All 9P messages are binary, and are length-prefixed:
+/// `size[4] type[1] tag[2] ...` where size is a little-endian byte
+/// count that includes the four size bytes themselves. The complete
+/// message, including the size prefix, is returned, so that upper
+/// layers can decode it.
+std::string NineServer::get_protocol_line(asio::streambuf& b)
 {
 	if (b.size() < 4)
 		asio::read(*_socket, b,

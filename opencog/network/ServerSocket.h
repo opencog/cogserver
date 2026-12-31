@@ -69,8 +69,13 @@ private:
 
 protected:
     // The actual socket on which data comes & goes. Derived classes
-    // that override handle_connection() read it directly.
+    // that override get_protocol_line() read it directly.
     asio::ip::tcp::socket* _socket;
+
+    // Read one protocol message from the socket. Derived classes
+    // override this to read their own protocol's messages; the
+    // default reads websocket frames or telnet lines.
+    virtual std::string get_protocol_line(asio::streambuf&);
 
     // WebSocket stuff that users will be interested in.
     bool _is_http_socket;
@@ -129,7 +134,7 @@ public:
     SocketManager* get_socket_manager() { return _socket_manager; }
 
     void set_connection(asio::ip::tcp::socket*);
-    virtual void handle_connection(void);
+    void handle_connection(void);
 
     /**
      * Send data to the client.

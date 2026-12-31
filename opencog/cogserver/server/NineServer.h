@@ -25,10 +25,10 @@ namespace opencog
  * This class implements a Plan 9 (9P2000) fileserver connection,
  * exposing the CogServer's AtomSpace as a synthetic file tree (see
  * opencog/cogserver/9p/AtomFs.h for the tree layout). One instance
- * is created per network connection. 9P is port-determined: every
- * connection on the 9P port is 9P from the first byte, so this class
- * overrides handle_connection() and runs the 9P read loop itself;
- * OnLine() receives one complete raw 9P frame at a time.
+ * is created per network connection. The socket runs in 9P framing
+ * mode (act_as_9p()), and overrides get_protocol_line() to read
+ * complete 9P frames; OnLine() receives one complete raw 9P frame
+ * at a time.
  */
 class NineServer : public ServerSocket
 {
@@ -39,18 +39,16 @@ private:
 	plan9::AtomFsIndexPtr _index;
 	std::unique_ptr<plan9::NineSession> _session;
 
-	// Read a single size-prefixed binary 9P2000 message.
-	std::string get_9p_message(asio::streambuf&);
-
 protected:
 	virtual void OnConnection(void);
 	virtual void OnLine(const std::string&);
 
+	// Read a single size-prefixed binary 9P2000 message.
+	virtual std::string get_protocol_line(asio::streambuf&);
+
 public:
 	NineServer(const Handle&, SocketManager*);
 	~NineServer();
-
-	virtual void handle_connection(void);
 
 }; // class
 
