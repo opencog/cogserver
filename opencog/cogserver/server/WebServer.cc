@@ -678,6 +678,9 @@ std::string WebServer::html_stats(void)
 /// Return an HTTP response holding the opencog favicon.ico image.
 std::string WebServer::favicon(void)
 {
+	static std::string response;
+	if (0 < response.length()) return response;
+
 	// I do not want to open and read a file; so we're going to
 	// just insert this into the source code. Which means it cannot
 	// be a binary blob. So we insert base64 into the code.
@@ -689,7 +692,7 @@ std::string WebServer::favicon(void)
 	;
 	std::string icon = base64_decode(bicon);
 
-	std::string response =
+	response =
 		"HTTP/1.1 200 OK\r\n"
 		"Server: CogServer\r\n"
 		"Content-Length: ";
