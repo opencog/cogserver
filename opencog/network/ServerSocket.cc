@@ -242,8 +242,6 @@ void ServerSocket::set_connection(asio::ip::tcp::socket* sock)
 
 // ==================================================================
 
-// ==================================================================
-
 // This method is called in a new thread, when a new network connection
 // is made. It handles all socket reads for that socket.
 void ServerSocket::handle_connection(void)
@@ -261,31 +259,17 @@ void ServerSocket::handle_connection(void)
     {
         try
         {
-            // Console sockets: newline-terminated text lines.
+            _status = IWAIT;
+            std::string line = get_protocol_line(_buf);
+
             if (_is_console)
             {
-                _status = IWAIT;
-                std::string line = get_protocol_line(_buf);
-
                 // Some local Linux D-Bus daemon desperately wants to
                 // talk to us, sending us binary garbage of some kind.
                 // Desperately ignore it.
                 if (1 < line.size() and
                     0x1 == line.c_str()[0] and 0x21 == line.c_str()[1]) break;
-
-                _last_activity = time(nullptr);
-                _line_count++;
-                total_line_count++;
-                _status = QUING;
-
-                OnLine(line);
-                continue;
             }
-
-            // HTTP, websocket, 9P and MCP sockets. The handshake and
-            // body logic lives in WebServer::OnLine().
-            _status = IWAIT;
-            std::string line = get_protocol_line(_buf);
 
             _last_activity = time(nullptr);
             _line_count++;
