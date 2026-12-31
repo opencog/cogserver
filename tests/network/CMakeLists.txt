@@ -1,5 +1,6 @@
 LINK_LIBRARIES(
 	network
+	server
 	${COGUTIL_LIBRARIES}
 )
 

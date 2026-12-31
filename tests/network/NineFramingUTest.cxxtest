@@ -1,10 +1,11 @@
 /*
  * tests/network/NineFramingUTest.cxxtest
  *
- * Test the 9P2000 binary message framing provided by
- * ServerSocket::act_as_9p(). This only tests the transport-level
- * framing (message reassembly and binary-safe echo); it does not
- * test any 9P protocol semantics, which live in higher layers.
+ * Test the 9P2000 binary message framing of the 9P read loop
+ * (NineServer::handle_connection). This only tests the
+ * transport-level framing (message reassembly and binary-safe
+ * echo); it does not test any 9P protocol semantics, which live
+ * in higher layers.
  *
  * Copyright (C) 2026 OpenCog Foundation
  * SPDX-License-Identifier: AGPL-3.0-or-later
@@ -28,13 +29,16 @@
 #include <opencog/network/NetworkServer.h>
 #include <opencog/network/ServerSocket.h>
 #include <opencog/network/SocketManager.h>
+#include <opencog/cogserver/server/NineServer.h>
 #include <opencog/util/Logger.h>
 
 using namespace opencog;
 
-// A minimal 9P-mode socket that echoes every message back,
-// with the type byte incremented (the 9P T-to-R convention).
-class NineEchoSocket : public ServerSocket
+// A 9P socket that echoes every message back, with the type byte
+// incremented (the 9P T-to-R convention). It inherits NineServer's
+// 9P read loop; OnConnection is stubbed out, since the null handle
+// has no AtomSpace to build a session from.
+class NineEchoSocket : public NineServer
 {
 public:
 	// last_instance is published by the listener thread (constructor),
@@ -43,7 +47,7 @@ public:
 	static std::mutex last_mutex;
 	static NineEchoSocket* last_instance;
 
-	NineEchoSocket(SocketManager* mgr) : ServerSocket(mgr)
+	NineEchoSocket(SocketManager* mgr) : NineServer(Handle(), mgr)
 	{
 		act_as_9p();
 		std::lock_guard<std::mutex> lock(last_mutex);
