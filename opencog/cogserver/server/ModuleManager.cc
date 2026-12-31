@@ -288,6 +288,20 @@ Module* ModuleManager::getModule(const std::string& moduleId)
 
 // ====================================================================
 
+EvalProvider* ModuleManager::get_eval_provider(const std::string& command)
+{
+    for (ModuleMap::const_iterator it = modules.begin();
+         it != modules.end(); it++)
+    {
+        if (nullptr == it->second.module) continue;
+        EvalProvider* provider = it->second.module->get_eval_provider(command);
+        if (nullptr != provider) return provider;
+    }
+    return nullptr;
+}
+
+// ====================================================================
+
 bool ModuleManager::loadModule(const std::string& path, const Handle& hcsn)
 {
     if (0 == path.size()) return false;

@@ -92,6 +92,11 @@ public:
     /** Retrieves the module's instance. Takes the module's id */
     Module* getModule(const std::string& id);
 
+    /** Return an evaluator provider for the given command, asking
+     *  each loaded module in turn; nullptr if no module serves it.
+     *  The caller owns the returned provider. */
+    EvalProvider* get_eval_provider(const std::string& command);
+
     /** Load all default modules. */
     void loadModules(const Handle&);
 

@@ -71,6 +71,8 @@ public:
     ~PythonShellModule();
 
     static const char *id(void);
+
+    virtual EvalProvider* get_eval_provider(const std::string& command) override;
     virtual void init(void);
 };
 

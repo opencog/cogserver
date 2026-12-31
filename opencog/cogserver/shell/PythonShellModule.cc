@@ -38,6 +38,7 @@
 #include <opencog/cython/PythonEval.h>
 #include <opencog/network/ConsoleSocket.h>
 #include "PythonShellModule.h"
+#include "ShellModule.h"
 
 namespace opencog
 {
@@ -122,6 +123,8 @@ std::string PythonShellModule::do_eval(Request *req, std::list<std::string> args
 
     return out;
 }
+
+DECLARE_PROVIDER(PythonShellModule, PythonEval, get_python_evaluator);
 
 }
 #endif

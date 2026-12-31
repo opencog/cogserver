@@ -27,6 +27,7 @@
 #include <opencog/cogserver/server/Module.h>
 #include <opencog/cogserver/server/Request.h>
 #include <opencog/network/ConsoleSocket.h>
+#include <opencog/persist/sexcom/SexprEval.h>
 #include <opencog/network/SocketManager.h>
 #include <opencog/persist/sexcom/SexprEval.h>
 
@@ -109,5 +110,7 @@ SexprShellModule::shelloutRequest::execute(void)
 	send("");
 	return true;
 }
+
+DECLARE_PROVIDER(SexprShellModule, SexprEval, get_evaluator);
 
 /* ===================== END OF FILE ============================ */

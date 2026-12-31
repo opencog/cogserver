@@ -26,6 +26,7 @@
 #include <opencog/cogserver/server/Module.h>
 #include <opencog/cogserver/server/Request.h>
 #include <opencog/network/ConsoleSocket.h>
+#include <opencog/persist/json/JsonEval.h>
 
 #include "JsonShell.h"
 #include "ShellModule.h"
@@ -98,5 +99,7 @@ JsonShellModule::shelloutRequest::execute(void)
 	send(rv);
 	return true;
 }
+
+DECLARE_PROVIDER(JsonShellModule, JsonEval, get_evaluator);
 
 /* ===================== END OF FILE ============================ */

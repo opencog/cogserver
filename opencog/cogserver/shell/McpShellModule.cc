@@ -26,6 +26,7 @@
 #include <opencog/cogserver/server/Module.h>
 #include <opencog/cogserver/server/Request.h>
 #include <opencog/network/ConsoleSocket.h>
+#include <opencog/cogserver/mcp-eval/McpEval.h>
 
 #include "McpShell.h"
 #include "ShellModule.h"
@@ -98,5 +99,7 @@ McpShellModule::shelloutRequest::execute(void)
 	send(rv);
 	return true;
 }
+
+DECLARE_PROVIDER(McpShellModule, McpEval, get_evaluator);
 
 /* ===================== END OF FILE ============================ */

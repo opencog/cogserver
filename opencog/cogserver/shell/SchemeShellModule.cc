@@ -30,6 +30,7 @@
 #include <opencog/cogserver/server/Module.h>
 #include <opencog/cogserver/server/Request.h>
 #include <opencog/network/ConsoleSocket.h>
+#include <opencog/guile/SchemeEval.h>
 #include <opencog/network/SocketManager.h>
 
 #include "SchemeShell.h"
@@ -128,6 +129,8 @@ SchemeShellModule::shelloutRequest::execute(void)
 	send(rv);
 	return true;
 }
+
+DECLARE_PROVIDER(SchemeShellModule, SchemeEval, get_scheme_evaluator);
 
 #endif
 /* ===================== END OF FILE ============================ */

@@ -39,6 +39,7 @@ class MODNAME : public Module {                                       \
         virtual ~MODNAME();                                           \
         static const char *id(void);                                  \
         virtual void init(void);                                      \
+        virtual EvalProvider* get_eval_provider(const std::string& command) override; \
 };                                                                    \
 }
 

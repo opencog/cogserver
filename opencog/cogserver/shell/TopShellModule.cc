@@ -89,4 +89,11 @@ TopShellModule::shelloutRequest::execute(void)
 	return true;
 }
 
+// The top shell is the interactive telnet REPL; it provides no
+// evaluator provider — top is not served over HTTP/websocket.
+EvalProvider* TopShellModule::get_eval_provider(const std::string& command)
+{
+	return nullptr;
+}
+
 /* ===================== END OF FILE ============================ */

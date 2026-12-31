@@ -15,7 +15,10 @@
 #ifndef _OPENCOG_MODULE_H
 #define _OPENCOG_MODULE_H
 
+#include <string>
+
 #include <opencog/atoms/base/Handle.h>
+#include <opencog/network/EvalProvider.h>
 
 namespace opencog
 {
@@ -42,6 +45,31 @@ namespace opencog
     inline const char * MODNAME::id(void) {                           \
         return #MODNAME;                                              \
     }
+
+/**
+ * DECLARE_PROVIDER(MODNAME, NAME, GETTER) -- Define the EvalProvider
+ * for the NAME evaluator, and MODNAME's get_eval_provider serving it:
+ * NAME##Provider serves NAME::GETTER over the module's atomspace, and
+ * answers for the module's own command. One line per module.
+ */
+#define DECLARE_PROVIDER(MODNAME, NAME, GETTER)                         \
+class NAME##Provider : public EvalProvider                              \
+{                                                                       \
+    Handle _hcsn;                                                       \
+public:                                                                 \
+    NAME##Provider(const Handle& hcsn) : _hcsn(hcsn) {}                 \
+    virtual GenericEval* get_evaluator(void)                            \
+    {                                                                   \
+        return NAME::GETTER(AtomSpaceCast(_hcsn->getAtomSpace()));      \
+    }                                                                   \
+};                                                                      \
+                                                                        \
+EvalProvider* MODNAME::get_eval_provider(const std::string& command)    \
+{                                                                       \
+    if (shelloutRequest::info().id == command)                          \
+        return new NAME##Provider(_hcsn);                               \
+    return nullptr;                                                     \
+}
 
 /**
  * This class defines the base abstract class that should be extended
@@ -116,6 +144,16 @@ public:
     Module(const Handle& hcsn) : _hcsn(hcsn) {}
     virtual ~Module() {}
     virtual void init() = 0;
+
+    /**
+     * Return an evaluator provider for the given command, or nullptr
+     * if this module does not serve it. The caller owns the returned
+     * provider.
+     */
+    virtual EvalProvider* get_eval_provider(const std::string& command)
+    {
+        return nullptr;
+    }
 
 protected:
     Handle _hcsn;
