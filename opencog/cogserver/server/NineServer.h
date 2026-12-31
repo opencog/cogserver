@@ -11,7 +11,7 @@
 #include <memory>
 #include <string>
 
-#include <opencog/network/ConsoleSocket.h>
+#include <opencog/network/ServerSocket.h>
 #include <opencog/cogserver/9p/AtomFs.h>
 #include <opencog/cogserver/9p/NineSession.h>
 
@@ -29,7 +29,7 @@ namespace opencog
  * mode (act_as_9p()), so OnLine() receives one complete raw 9P frame
  * at a time.
  */
-class NineServer : public ConsoleSocket
+class NineServer : public ServerSocket
 {
 private:
 	Handle _hcsn;

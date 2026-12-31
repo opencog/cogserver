@@ -42,7 +42,7 @@ static plan9::AtomFsIndexPtr get_index(const AtomSpacePtr& as)
 }
 
 NineServer::NineServer(const Handle& hcsn, SocketManager* mgr) :
-	ConsoleSocket(mgr),
+	ServerSocket(mgr),
 	_hcsn(hcsn)
 {
 }
