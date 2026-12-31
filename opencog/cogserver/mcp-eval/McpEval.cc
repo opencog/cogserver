@@ -44,6 +44,12 @@ McpEval::McpEval(const AtomSpacePtr& asp)
 	_done = false;
 	_headers_http = false;
 	_last_modern = false;
+
+	// Install the built-in plugins once, at creation. They used to be
+	// re-registered on every get_evaluator() call, which duplicated the
+	// whole tool list on each request.
+	register_plugin(std::make_shared<McpPlugEcho>());
+	register_plugin(std::make_shared<McpPlugAtomSpace>(asp.get()));
 }
 
 // Helper function to convert Json::Value to compact string
@@ -1002,13 +1008,8 @@ McpEval* McpEval::get_evaluator(const AtomSpacePtr& asp)
 {
 	static thread_local McpEval* evaluator = new McpEval(asp);
 
-	// Install the plugins here, for now. XXX Hack alert, this is
-	// not the right way to do this long-term, but it holds water for
-	// now.
-	auto echo_plugin = std::make_shared<McpPlugEcho>();
-	evaluator->register_plugin(echo_plugin);
-	auto as_plugin = std::make_shared<McpPlugAtomSpace>(asp.get());
-	evaluator->register_plugin(as_plugin);
+	// The plugins are installed by the McpEval constructor, once, when
+	// this thread-local evaluator is first created.
 
 	// The eval_dtor runs when this thread is destroyed.
 	class eval_dtor {
