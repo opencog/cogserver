@@ -47,7 +47,7 @@ private:
     // Socket manager handles registration and coordination
     SocketManager* _socket_manager;
 
-    // WebSocket framing; unused in the telnet interface.
+    // WebSocket framing.
     void send_websocket_pong(void);
     void send_websocket(const std::string&);
 
