@@ -65,6 +65,9 @@ private:
 	// Decode the length and data of one websocket frame.
 	std::string get_websocket_data(void);
 
+	// Send a string as a websocket frame.
+	void send_websocket(const std::string&);
+
 	// Evaluate one line (or websocket frame) with the given evaluator,
 	// synchronously, on the calling thread, and return the result.
 	std::string eval_line(GenericEval* eval, const std::string& line);

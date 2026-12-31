@@ -121,11 +121,11 @@ void WebServer::OnLine(const std::string& line)
 	// the connection's provider.
 	std::string result = eval_line(_provider->get_evaluator(), line);
 
-	// WebSocket replies go out as bare frames; Send() performs
-	// the framing. There are no HTTP headers.
+	// WebSocket replies go out as bare frames; there are no
+	// HTTP headers.
 	if (_got_websock_header)
 	{
-		Send(result);
+		send_websocket(result);
 		return;
 	}
 
@@ -505,6 +505,46 @@ std::string WebServer::get_websocket_data(void)
 	// chars in the datastream, they are welcome to. We're not
 	// going to futz with that.
 	return blob;
+}
+
+/// Send string via websocket, performing framing. An empty string
+/// sends no frame.
+void WebServer::send_websocket(const std::string& cmd)
+{
+	if (0 == cmd.size()) return;
+
+	// Send only one packet, and indicate it's length.
+	size_t paylen = cmd.size();
+	char header[10];
+	header[0] = 0x81;
+	if (paylen < 126)
+	{
+		header[1] = (char) paylen;
+		Send(asio::const_buffer(header, 2));
+	}
+	else if (paylen < 65536)
+	{
+		header[1] = 126;
+		header[2] = (paylen >> 8) & 0xff;
+		header[3] = paylen & 0xff;
+		Send(asio::const_buffer(header, 4));
+	}
+	else
+	{
+		header[1] = 127;
+		header[2] = (paylen >> 56) & 0xff;
+		header[3] = (paylen >> 48) & 0xff;
+		header[4] = (paylen >> 40) & 0xff;
+		header[5] = (paylen >> 32) & 0xff;
+		header[6] = (paylen >> 24) & 0xff;
+		header[7] = (paylen >> 16) & 0xff;
+		header[8] = (paylen >> 8) & 0xff;
+		header[9] = paylen & 0xff;
+		Send(asio::const_buffer(header, 10));
+	}
+
+	// Send the actual data.
+	Send(asio::const_buffer(cmd.c_str(), paylen));
 }
 
 

@@ -49,7 +49,6 @@ private:
 
     // WebSocket framing.
     void send_websocket_pong(void);
-    void send_websocket(const std::string&);
 
 protected:
     // The actual socket on which data comes & goes. Derived classes

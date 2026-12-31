@@ -139,14 +139,7 @@ void ServerSocket::Send(const std::string& cmd)
     // use two newlines, or a crlf.
     if (1 == cmdsize and '\n' == cmd[0]) return;
 
-    if (not _do_frame_io)
-    {
-        Send(asio::const_buffer(cmd.c_str(), cmdsize));
-        return;
-    }
-
-    // If we are here, we have to perform websockets framing.
-    send_websocket(cmd);
+    Send(asio::const_buffer(cmd.c_str(), cmdsize));
 }
 
 void ServerSocket::Send(const asio::const_buffer& buf)
