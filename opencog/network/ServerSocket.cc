@@ -282,6 +282,11 @@ std::string ServerSocket::get_telnet_line(asio::streambuf& b)
     std::istream is(&b);
     std::string line;
     std::getline(is, line);
+
+    // Strip off carriage returns. The line already stripped newlines.
+    if (not line.empty() and line[line.length()-1] == '\r') {
+        line.erase(line.end()-1);
+    }
     return line;
 }
 
@@ -316,13 +321,22 @@ std::string ServerSocket::get_http_body(asio::streambuf& b)
 }
 
 /// Read one protocol message from the socket: websocket frames when
-/// in frame I/O mode, telnet lines otherwise. Derived classes
-/// override this to read their own protocol's messages.
+/// in frame I/O mode, plain lines otherwise, with carriage returns
+/// stripped. Derived classes override this to read their own
+/// protocol's messages.
 std::string ServerSocket::get_protocol_line(asio::streambuf& b)
 {
+    std::string line;
     if (_do_frame_io)
-        return get_websocket_line();
-    return get_telnet_line(b);
+        line = get_websocket_line();
+    else
+        line = get_plain_line(b);
+
+    // Strip off carriage returns. The line already stripped newlines.
+    if (not line.empty() and line[line.length()-1] == '\r') {
+        line.erase(line.end()-1);
+    }
+    return line;
 }
 
 // ==================================================================
@@ -376,34 +390,18 @@ void ServerSocket::handle_connection(void)
                 total_line_count++;
                 _status = QUING;
 
-                // Strip off carriage returns. The line already
-                // stripped newlines.
-                if (not line.empty() and line[line.length()-1] == '\r') {
-                    line.erase(line.end()-1);
-                }
-
                 OnLine(line);
                 continue;
             }
 
             // HTTP and websocket sockets.
             _status = IWAIT;
-            std::string line;
-            if (_do_frame_io)
-                line = get_websocket_line();
-            else
-                line = get_plain_line(b);
+            std::string line = get_protocol_line(b);
 
             _last_activity = time(nullptr);
             _line_count++;
             total_line_count++;
             _status = QUING;
-
-            // Strip off carriage returns. The line already stripped
-            // newlines.
-            if (not line.empty() and line[line.length()-1] == '\r') {
-                line.erase(line.end()-1);
-            }
 
             // Do the HTTP header. Bypass until we've received the
             // full HTTP header.
