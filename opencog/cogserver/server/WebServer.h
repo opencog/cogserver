@@ -89,7 +89,7 @@ protected:
 #endif
 
 	// Send with HTTP headers for shell output
-	void SendWithHeader(const std::string& msg, const std::string& content_type);
+	void SendWithHeader(const std::string& msg, const std::string& content_type, int status);
 public:
     WebServer(const Handle&, CogServer&, SocketManager*);
     ~WebServer();

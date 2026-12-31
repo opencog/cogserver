@@ -31,6 +31,14 @@ public:
 
 	/// A short name for this provider — the command it serves.
 	virtual std::string get_name() const { return ""; }
+
+	/// The Content-Type carried by this provider's replies.
+	virtual std::string get_content_type() const { return "text/plain"; }
+
+	/// The HTTP status for this result. Providers with protocol
+	/// rules override this; for example, an empty MCP result is a
+	/// JSON-RPC notification acknowledgement: 202 Accepted, no body.
+	virtual int get_status(const std::string& result) const { return 200; }
 };
 
 /** @}*/

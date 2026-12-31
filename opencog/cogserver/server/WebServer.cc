@@ -129,30 +129,10 @@ void WebServer::OnLine(const std::string& line)
 		return;
 	}
 
-	// Plain HTTP: wrap the result in HTTP headers.
-	std::string name = _provider->get_name();
-	std::string content_type = "text/plain";
-	if ("mcp" == name || "json" == name)
-		content_type = "application/json";
-
-	if (result.empty() && "mcp" == name)
-	{
-		// An empty MCP result means the input was a JSON-RPC
-		// notification, which must not get a JSON-RPC response.
-		// (McpEval always produces a reply for everything else,
-		// including errors.) However, every HTTP POST needs an
-		// HTTP reply; per the MCP Streamable HTTP spec,
-		// notifications are acknowledged with "202 Accepted" and
-		// no body. Other providers keep the old empty-body reply.
-		Send("HTTP/1.1 202 Accepted\r\n"
-		     "Server: CogServer\r\n"
-		     "Content-Length: 0\r\n"
-		     "\r\n");
-	}
-	else
-	{
-		SendWithHeader(result, content_type);
-	}
+	// Plain HTTP: the provider shapes the reply — its content
+	// type and the HTTP status for this result.
+	SendWithHeader(result, _provider->get_content_type(),
+	               _provider->get_status(result));
 }
 
 // ==================================================================
@@ -780,11 +760,28 @@ std::string WebServer::oauth_register_not_required(void)
 }
 #endif // HAVE_MCP
 
+/// The reason phrase for the HTTP statuses the providers use.
+static const char* status_text(int status)
+{
+	switch (status)
+	{
+		case 200: return "OK";
+		case 202: return "Accepted";
+		default: return "OK";
+	}
+}
+
 // Send with HTTP headers for shell output
-void WebServer::SendWithHeader(const std::string& msg, const std::string& content_type)
+void WebServer::SendWithHeader(const std::string& msg,
+                               const std::string& content_type,
+                               int status)
 {
 	// Build HTTP response with Content-Length
-	std::string response = "HTTP/1.1 200 OK\r\n";
+	std::string response = "HTTP/1.1 ";
+	response += std::to_string(status);
+	response += " ";
+	response += status_text(status);
+	response += "\r\n";
 	response += "Server: CogServer\r\n";
 	response += "Content-Type: ";
 	response += content_type;
