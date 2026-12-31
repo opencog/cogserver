@@ -62,22 +62,18 @@ protected:
     // Websocket frame mode. Send() frames replies through it; the
     // stats marker and the socket manager's pong read it too.
     bool _do_frame_io;
-
-    // Read one protocol message from the socket. Every protocol
-    // implements this; the connection loop calls it for each read.
-    virtual std::string get_protocol_line(asio::streambuf&) = 0;
-
-    // Which protocol the socket serves.
     bool _is_http_socket;
     bool _is_mcp_socket;
-
-    // Console sockets carry interactive text lines.
     bool _is_console;
-
-    // 9P2000 sockets carry length-prefixed binary messages.
     bool _is_9p_socket;
 
+    // Part of the network fence -- used to synchronize *all* sockets.
     bool _in_barrier;
+
+    /**
+     * Read one protocol message from the socket.
+     */
+    virtual std::string get_protocol_line(asio::streambuf&) = 0;
 
     /**
      * Connection callback: called whenever a new connection arrives
@@ -107,12 +103,6 @@ public:
     void act_as_http_socket(void) { _is_http_socket = true; }
     void act_as_mcp(void) { _is_mcp_socket = true; }
     void act_as_console(void) { _is_console = true; }
-
-    /**
-     * Mark this socket as 9P2000. The 9P read loop lives in
-     * NineServer::handle_connection(); the flag is for the connection
-     * stats and for the socket manager, which never pings 9P sockets.
-     */
     void act_as_9p(void) { _is_9p_socket = true; }
 
     // Access to socket manager for derived classes
