@@ -133,3 +133,7 @@ std::string NineServer::get_protocol_line(asio::streambuf& b)
 }
 
 // ==================================================================
+
+void NineServer::idle_probe(void)
+{
+}

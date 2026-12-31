@@ -142,6 +142,12 @@ void ServerSocket::Send(const std::string& cmd)
     Send(asio::const_buffer(cmd.c_str(), cmdsize));
 }
 
+void ServerSocket::idle_probe(void)
+{
+    static const char buf[2] = {0x16, 0x0};
+    Send(buf);
+}
+
 void ServerSocket::Send(const asio::const_buffer& buf)
 {
     OC_ASSERT(_socket, "Use of socket after it's been closed!\n");

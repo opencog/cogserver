@@ -46,6 +46,11 @@ protected:
 	// Read a single size-prefixed binary 9P2000 message.
 	virtual std::string get_protocol_line(asio::streambuf&);
 
+	// 9P sockets are never probed: any unsolicited bytes would
+	// corrupt the length-prefixed message stream and desynchronize
+	// the client.
+	virtual void idle_probe(void);
+
 public:
 	NineServer(const Handle&, SocketManager*);
 	~NineServer();

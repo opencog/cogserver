@@ -547,6 +547,27 @@ void WebServer::send_websocket(const std::string& cmd)
 	Send(asio::const_buffer(cmd.c_str(), paylen));
 }
 
+// ==================================================================
+
+/// Probe an idle connection: websocket connections get a pong;
+/// plain HTTP gets the base probe.
+void WebServer::idle_probe(void)
+{
+	if (_do_frame_io)
+		send_websocket_pong();
+	else
+		ServerSocket::idle_probe();
+}
+
+/// Send a WebSocket pong message.
+void WebServer::send_websocket_pong(void)
+{
+	char header[2];
+	header[0] = 0x8a;
+	header[1] = 0;
+	Send(asio::const_buffer(header, 2));
+}
+
 
 // ==================================================================
 

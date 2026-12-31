@@ -234,9 +234,6 @@ std::string SocketManager::display_stats(int nlines)
 // the same effect.
 void SocketManager::half_ping(void)
 {
-	// static const char buf[2] = " ";
-	static const char buf[2] = {0x16, 0x0};
-
 	std::lock_guard<std::mutex> lock(_sock_lock);
 	time_t now = time(nullptr);
 
@@ -248,14 +245,7 @@ void SocketManager::half_ping(void)
 		if (ss->_status == ServerSocket::IWAIT and
 			now - ss->_last_activity > 10)
 		{
-			if (ss->_do_frame_io)
-				ss->send_websocket_pong();
-			else if (not ss->_is_9p_socket)
-				ss->Send(buf);
-			// Don't ping 9P sockets at all. 9P servers may never
-			// send unsolicited bytes: anything other than an
-			// R-message reply would corrupt the length-prefixed
-			// message stream and desynchronize the client.
+			ss->idle_probe();
 		}
 	}
 }

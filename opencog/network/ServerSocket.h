@@ -47,9 +47,6 @@ private:
     // Socket manager handles registration and coordination
     SocketManager* _socket_manager;
 
-    // WebSocket framing.
-    void send_websocket_pong(void);
-
 protected:
     // The actual socket on which data comes & goes. Derived classes
     // that override get_protocol_line() read it directly.
@@ -83,6 +80,11 @@ protected:
      * Callback: called when a client has sent us a line of text.
      */
     virtual void OnLine (const std::string&) = 0;
+
+    /**
+     * Probe an idle connection to see if it is still alive.
+     */
+    virtual void idle_probe(void);
 
     /**
      * Report human-readable stats for this socket.

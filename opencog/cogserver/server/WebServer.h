@@ -68,6 +68,9 @@ private:
 	// Send a string as a websocket frame.
 	void send_websocket(const std::string&);
 
+	// Send a WebSocket pong message.
+	void send_websocket_pong(void);
+
 	// Evaluate one line (or websocket frame) with the given evaluator,
 	// synchronously, on the calling thread, and return the result.
 	std::string eval_line(GenericEval* eval, const std::string& line);
@@ -75,6 +78,7 @@ private:
 protected:
 	virtual void OnConnection(void);
 	virtual void OnLine (const std::string&);
+	virtual void idle_probe(void);
 
 	std::string html_stats(void);
 	std::string favicon(void);
