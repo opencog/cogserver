@@ -282,8 +282,9 @@ void ServerSocket::handle_connection(void)
     _pth = pthread_self();
     logger().debug("ServerSocket::handle_connection()");
 
-    // telnet sockets have no setup to do.
-    if (not _is_http_socket)
+    // The line protocols set up here; HTTP defers until its header
+    // is complete (HandshakeLine calls OnConnection).
+    if (_is_9p_socket or _is_console or _is_mcp_socket)
         OnConnection();
     while (true)
     {
