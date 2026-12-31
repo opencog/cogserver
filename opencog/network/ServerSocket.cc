@@ -312,21 +312,6 @@ void ServerSocket::handle_connection(void)
     {
         try
         {
-            // 9P messages are framed, complete and binary. Read one
-            // whole frame and hand it off as-is, bypassing all
-            // text-based line discipline.
-            if (_is_9p_socket)
-            {
-                _status = IWAIT;
-                std::string line = get_protocol_line(b);
-                _last_activity = time(nullptr);
-                _line_count++;
-                total_line_count++;
-                _status = QUING;
-                OnLine(line);
-                continue;
-            }
-
             // Console sockets: newline-terminated text lines.
             if (_is_console)
             {
@@ -348,8 +333,9 @@ void ServerSocket::handle_connection(void)
                 continue;
             }
 
-            // MCP sockets: newline-terminated JSON-RPC lines.
-            if (_is_mcp_socket)
+            // 9P frames and MCP JSON-RPC lines are handed to OnLine
+            // as-is; no text line discipline applies.
+            if (_is_9p_socket or _is_mcp_socket)
             {
                 _status = IWAIT;
                 std::string line = get_protocol_line(b);
