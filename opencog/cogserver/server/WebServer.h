@@ -11,7 +11,7 @@
 #include <memory>
 #include <string>
 
-#include <opencog/network/ConsoleSocket.h>
+#include <opencog/network/ServerSocket.h>
 #include <opencog/network/EvalProvider.h>
 #include <opencog/cogserver/server/CogServer.h>
 
@@ -24,11 +24,11 @@ class GenericEval;
 
 /**
  * This class implements a super-simple WebSockets server.
- * The actual WebSockets protocol is handled in class ServerSocket.
- * The shell handling is in class ConsoleSocket.
- * All that we do is provide some glue.
+ * The protocol handling is in class ServerSocket; this class
+ * provides the glue: routing the URL to an eval provider, and
+ * shaping the HTTP replies.
  */
-class WebServer : public ConsoleSocket
+class WebServer : public ServerSocket
 {
 private:
 	CogServer& _cserver;

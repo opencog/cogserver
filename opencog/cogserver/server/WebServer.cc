@@ -22,7 +22,7 @@
 using namespace opencog;
 
 WebServer::WebServer(const Handle&, CogServer& cs, SocketManager* mgr) :
-	ConsoleSocket(mgr),
+	ServerSocket(mgr),
 	_cserver(cs)
 {
 }
