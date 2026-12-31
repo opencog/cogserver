@@ -349,18 +349,40 @@ void ServerSocket::handle_connection(void)
                 continue;
             }
 
+            // Telnet sockets: newline-terminated text lines.
+            if (not _is_http_socket)
+            {
+                _status = IWAIT;
+                std::string line = get_telnet_line(b);
+
+                // Some local Linux D-Bus daemon desperately wants to
+                // talk to us, sending us binary garbage of some kind.
+                // Desperately ignore it.
+                if (1 < line.size() and
+                    0x1 == line.c_str()[0] and 0x21 == line.c_str()[1]) break;
+
+                _last_activity = time(nullptr);
+                _line_count++;
+                total_line_count++;
+                _status = QUING;
+
+                // Strip off carriage returns. The line already
+                // stripped newlines.
+                if (not line.empty() and line[line.length()-1] == '\r') {
+                    line.erase(line.end()-1);
+                }
+
+                OnLine(line);
+                continue;
+            }
+
+            // HTTP and websocket sockets.
             _status = IWAIT;
             std::string line;
             if (_do_frame_io)
                 line = get_websocket_line();
             else
                 line = get_telnet_line(b);
-
-            // Some local Linux D-Bus daemon desperately wants to
-            // talk to us, sending us binary garbage of some kind.
-            // Desperately ignore it.
-            if (1 < line.size() and
-                0x1 == line.c_str()[0] and 0x21 == line.c_str()[1]) break;
 
             _last_activity = time(nullptr);
             _line_count++;
@@ -373,15 +395,8 @@ void ServerSocket::handle_connection(void)
                 line.erase(line.end()-1);
             }
 
-            // If its not an http sock, then the API is simple.
-            if (not _is_http_socket)
-            {
-                OnLine(line);
-                continue;
-            }
-
-            // If we are here, we're an http socket. Do the HTTP header.
-            // Bypass until we've received the full HTTP header.
+            // Do the HTTP header. Bypass until we've received the
+            // full HTTP header.
             if (not _got_http_header)
                 HandshakeLine(line);
             if (_got_http_header)
