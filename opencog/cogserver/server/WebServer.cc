@@ -182,6 +182,31 @@ static std::string base64_encode(unsigned char* buf, int len)
 	return out;
 }
 
+/// Given an input in base64, return the raw binary, stuffed into
+/// a string.
+// Found code blob on stackexchange from user Manuel Martinez.
+static std::string base64_decode(const std::string &in)
+{
+	std::string out;
+
+	std::vector<int> T(256,-1);
+	for (int i=0; i<64; i++) T["ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"[i]] = i;
+
+	int val=0, valb=-8;
+	for (unsigned char c : in)
+	{
+		if (T[c] == -1) break;
+		val = (val << 6) + T[c];
+		valb += 6;
+		if (valb >= 0)
+		{
+			out.push_back(char((val>>valb) & 0xFF));
+			valb -= 8;
+		}
+	}
+	return out;
+}
+
 /// Process the HTTP header and optionally perform the websockets
 /// handshake. That is, listen for the HTTP header, and pick through
 /// the various fields in it. If it has an `Upgrade: websocket` line in
@@ -641,33 +666,6 @@ std::string WebServer::html_stats(void)
 		"</html>";
 
 	return response;
-}
-
-// ==================================================================
-
-/// Given an input in base64, return the raw binary, stuffed into
-/// a string.
-// Found code blob on stackexchange from user Manuel Martinez.
-static std::string base64_decode(const std::string &in)
-{
-	std::string out;
-
-	std::vector<int> T(256,-1);
-	for (int i=0; i<64; i++) T["ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"[i]] = i;
-
-	int val=0, valb=-8;
-	for (unsigned char c : in)
-	{
-		if (T[c] == -1) break;
-		val = (val << 6) + T[c];
-		valb += 6;
-		if (valb >= 0)
-		{
-			out.push_back(char((val>>valb) & 0xFF));
-			valb -= 8;
-		}
-	}
-	return out;
 }
 
 // ==================================================================
