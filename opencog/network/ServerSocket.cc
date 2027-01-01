@@ -142,9 +142,24 @@ void ServerSocket::Send(const std::string& cmd)
     Send(asio::const_buffer(cmd.c_str(), cmdsize));
 }
 
+// Wake the dead. Sockets can end up in half-open states: the remote
+// end is gone, but a socket resource is still tied up here. This can
+// be cleared by attempting to send something to the remote end. If it
+// is gone, the delivery will fail, the socket at this end will close,
+// and the matching resources will be released. Different protocols
+// need different ways of doing this. For plain shell (console)
+// sessions, which run plain UTF-8 character protocols, sending an
+// ASCII blank spce is adequate and mostly harmless. Perhaps confusing
+// if the far end is a telnet terminal? A safer bet seems to be sending
+// the hex 0x16 ASCII SYN synchronous idle. This corresponds to ctrl-C,
+// if it was the user typing and sending to us. But here, we are ctrl-C'ing
+// the user. Will this confuse any users of the cogserver? I dunno.
+// Lets go for SYN. Its slightly cleaner.
 void ServerSocket::idle_probe(void)
 {
-    static const char buf[2] = {0x16, 0x0};
+#define SYN 0x16
+#define NUL 0x0
+    static const char buf[2] = {SYN, NUL};
     Send(buf);
 }
 

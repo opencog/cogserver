@@ -220,18 +220,17 @@ std::string SocketManager::display_stats(int nlines)
 	return rc;
 }
 
-// Send a single blank character to each socket.
-// If the socket is only half-open, this should result
-// in the socket closing fully.  If the socket is fully
-// open, then the remote end will receive a blank space.
-// Since we are running a UTF-8 character protocol, this
-// should be harmless. Another possibility is to send
-// hex 0x16 ASCII SYN synchronous idle. Will this confuse
-// any users of the cogserver? I dunno.  Lets go for SYN.
-// It's slightly cleaner.
+// Half-open sockets, which are open at our end but closed at the remote
+// end, eat reasources. This will eat resources at our end, potentially
+// leading to a DOS. Avoid this by periodically doing a half-ping. Send
+// bytes to the remote end; if it's gone, our end will shut down and
+// clean up. If its alive, then it should be some harmless message that
+// the far end can ignore. What counts as "harmless" depends on the
+// protocol, and so an overloaded method idle_probe() is used.
 //
-// For websockets, this sends the pong frame, which has
-// the same effect.
+// For console (telnet) sessions, ASCII SYN (ctrl-C) is sent.
+// For websockets, this sends the pong frame.
+// Plan9 sockets must never initiate any sends of data.
 void SocketManager::half_ping(void)
 {
 	std::lock_guard<std::mutex> lock(_sock_lock);
