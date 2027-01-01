@@ -1,0 +1,150 @@
+/*
+ * tests/shell/GenericShellUTest.cxxtest
+ *
+ * Hermetic tests for GenericShell's output handling, driven through a
+ * fake evaluator: no server, no sockets, no ports.
+ * Copyright (c) 2026 OpenCog Foundation
+ * All Rights Reserved
+ *
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License v3 as
+ * published by the Free Software Foundation and including the exceptions
+ * at http://opencog.org/wiki/Licenses
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, write to:
+ * Free Software Foundation, Inc.,
+ * 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+ */
+
+#include <string>
+
+#include <opencog/eval/GenericEval.h>
+#include <opencog/network/GenericShell.h>
+
+#include <cxxtest/TestSuite.h>
+
+using namespace opencog;
+
+// A fake evaluator mimicking PythonEval's error behavior: the error
+// text is delivered as part of the result, and the error channel is
+// set as well.
+class ErrorInResultEval : public GenericEval
+{
+	std::string _pending_result;
+public:
+	virtual std::string get_name(void) const { return "fake"; }
+	virtual void begin_eval(void)
+	{
+		_caught_error = false;
+		_error_string = "";
+		_pending_result = "";
+	}
+	virtual void eval_expr(const std::string& expr)
+	{
+		_caught_error = true;
+		_error_string = "FakeError: boom";
+		_pending_result = _error_string;
+	}
+	virtual std::string poll_result(void)
+	{
+		std::string r = _pending_result;
+		_pending_result = "";
+		return r;
+	}
+	virtual void interrupt(void) {}
+};
+
+// A fake evaluator that delivers the error only via the error channel,
+// with an empty result.
+class ErrorChannelOnlyEval : public GenericEval
+{
+public:
+	virtual std::string get_name(void) const { return "fake"; }
+	virtual void begin_eval(void)
+	{
+		_caught_error = false;
+		_error_string = "";
+	}
+	virtual void eval_expr(const std::string& expr)
+	{
+		_caught_error = true;
+		_error_string = "FakeError: boom";
+	}
+	virtual std::string poll_result(void) { return ""; }
+	virtual void interrupt(void) {}
+};
+
+// Drives GenericShell's round/poll API directly, without a socket.
+template <typename Eval>
+class FakeShell : public GenericShell
+{
+	Eval _eval;
+public:
+	FakeShell() { _evaluator = get_evaluator(); }
+	virtual GenericEval* get_evaluator(void) { return &_eval; }
+	void begin_round(void) { start_eval(); }
+	void eval_line(const std::string& expr)
+	{
+		_eval.begin_eval();
+		_eval.eval_expr(expr);
+	}
+	std::string poll(void) { return poll_output(); }
+};
+
+class GenericShellUTest : public CxxTest::TestSuite
+{
+public:
+	GenericShellUTest() {}
+
+	void setUp() {}
+
+	void tearDown() {}
+
+	// An error that has already been delivered as part of the result
+	// must not be sent a second time via the error channel.
+	void testErrorInResultReportedOnce()
+	{
+		FakeShell<ErrorInResultEval> shell;
+		shell.begin_round();
+		shell.eval_line("1/0");
+
+		std::string first = shell.poll();
+		TSM_ASSERT("error must arrive in the result",
+		           first.find("FakeError") != std::string::npos);
+
+		// This poll finishes the round and emits the prompt.
+		shell.poll();
+
+		// The error-channel branch fires here; it must not re-send.
+		std::string second = shell.poll();
+		TSM_ASSERT("error must not be reported twice",
+		           second.find("FakeError") == std::string::npos);
+	}
+
+	// An error that is NOT in the result must still be reported, via
+	// the error channel.
+	void testErrorChannelOnlyStillReported()
+	{
+		FakeShell<ErrorChannelOnlyEval> shell;
+		shell.begin_round();
+		shell.eval_line("1/0");
+
+		// First poll: no result, so the round finishes and the prompt
+		// is emitted.
+		std::string first = shell.poll();
+		TSM_ASSERT("no result to deliver",
+		           first.find("FakeError") == std::string::npos);
+
+		// Second poll: the error-channel branch fires, and must report.
+		std::string second = shell.poll();
+		TSM_ASSERT("error must be reported via the error channel",
+		           second.find("FakeError") != std::string::npos);
+	}
+
+}; // class

@@ -26,6 +26,8 @@ ENDIF (HAVE_MCP)
 
 ADD_CXXTEST(IPv6UTest)
 ADD_CXXTEST(ShellUTest)
+ADD_CXXTEST(GenericShellUTest)
+TARGET_LINK_LIBRARIES(GenericShellUTest network)
 
 # Set COGSERVER_MODULE_PATH so modules can be found in the build directory
 SET(COGSERVER_TEST_MODULE_PATH

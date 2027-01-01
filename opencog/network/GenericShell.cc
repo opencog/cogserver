@@ -80,6 +80,7 @@ GenericShell::GenericShell(void) :
     self_destruct(false),
     apply_discipline(true),
     _eval_done(true),
+    _result_delivered(false),
     _evaluator(nullptr),
     _name("gnrc")
 {}
@@ -478,6 +479,7 @@ void GenericShell::start_eval()
 	OC_ASSERT(_eval_done, "Bad evaluator flag state!");
 	std::unique_lock<std::mutex> lck(_eval_mtx);
 	_eval_done = false;
+	_result_delivered = false;
 }
 
 void GenericShell::finish_eval()
@@ -716,7 +718,13 @@ std::string GenericShell::poll_output()
 	// in proper order to a telnet connection.
 	std::string result(_evaluator->poll_result());
 	if (0 < result.size())
+	{
+		{
+			std::lock_guard<std::mutex> lck(_eval_mtx);
+			_result_delivered = true;
+		}
 		return get_output() + result;
+	}
 
 	// If we are here, the evaluator is done. Return shell prompts.
 	if (_eval_done)
@@ -729,7 +737,14 @@ std::string GenericShell::poll_output()
 			std::string errmsg(_evaluator->get_error_string());
 			_evaluator->clear_pending(); // clear the error bit.
 			logger().info("[GenericShell] evaluator error:\n%s", errmsg.c_str());
-			if (show_output) return errmsg;
+			// The evaluator may have already delivered the error text
+			// as part of the result; do not send it a second time.
+			bool delivered;
+			{
+				std::lock_guard<std::mutex> lck(_eval_mtx);
+				delivered = _result_delivered;
+			}
+			if (show_output and not delivered) return errmsg;
 		}
 		return "";
 	}

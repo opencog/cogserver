@@ -90,6 +90,10 @@ class GenericShell : public EvalProvider
 		std::condition_variable _eval_cv;
 		std::mutex _eval_mtx;
 		bool _eval_done;
+		// True once poll_result() has delivered content this eval
+		// round; keeps an error from being reported twice, once as
+		// part of the result and once via the error channel.
+		bool _result_delivered;
 		GenericEval* _evaluator;
 		void start_eval();
 		void finish_eval();
