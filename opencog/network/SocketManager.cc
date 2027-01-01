@@ -98,6 +98,28 @@ void SocketManager::wait_available_slot()
 	while (_max_open_sockets < _num_open_sockets) _max_cv.wait(lck);
 }
 
+// Non-blocking slot claim, for the HTTP and MCP sockets. Claim a slot
+// and return true if one is available; if the cap is reached, count the
+// stall and return false, and the caller turns the connection away with
+// a busy reply instead of blocking it in the queue.
+bool SocketManager::try_claim_slot()
+{
+	std::unique_lock<std::mutex> lck(_max_mtx);
+	if (_max_open_sockets <= _num_open_sockets)
+	{
+		_num_open_stalls++;
+		return false;
+	}
+	_num_open_sockets++;
+
+	// If we are just at the max limit, send a half-ping in an attempt
+	// to force any half-open connections to close, as above.
+	if (_max_open_sockets <= _num_open_sockets)
+		half_ping();
+
+	return true;
+}
+
 void SocketManager::release_slot()
 {
 	std::unique_lock<std::mutex> mxlck(_max_mtx);

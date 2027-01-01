@@ -84,18 +84,20 @@ ServerSocket::ServerSocket(SocketManager* mgr) :
     _is_mcp_socket(false),
     _is_console(false),
     _is_9p_socket(false),
+    _slot_denied(false),
+    _slot_claimed(false),
     _in_barrier(false)
 {
     _start_time = time(nullptr);
     _last_activity = _start_time;
     _tid = 0;
     _pth = 0;
-    _status = BLOCK;
+    _status = START;
     _line_count = 0;
 
-    // Block here, if there are too many concurrently-open sockets.
-    _socket_manager->wait_available_slot();
-    _status = START;
+    // The socket slot is acquired in set_connection(), once the socket
+    // type is known: console and 9P block until a slot is free, while
+    // HTTP and MCP are turned away with a busy reply instead.
 }
 
 ServerSocket::~ServerSocket()
@@ -109,8 +111,10 @@ ServerSocket::~ServerSocket()
     _socket_manager->rem_sock(this);
 
     // If anyone is waiting for a socket, let them know that
-    // we've freed one up.
-    _socket_manager->release_slot();
+    // we've freed one up. Only if this socket actually held a slot;
+    // a turned-away HTTP/MCP socket never claimed one.
+    if (_slot_claimed)
+        _socket_manager->release_slot();
 
     // An attempt to delete an asio socket, after being stopped with
     // `asio::io_service::stop()` will result in a crash, deep
@@ -306,6 +310,22 @@ void ServerSocket::set_connection(asio::ip::tcp::socket* sock)
     _socket = sock;
 
     _socket_manager->add_sock(this);
+
+    // Acquire a socket slot. The socket type is known here (the caller
+    // sets the type flag before calling set_connection()). Console
+    // (telnet) and 9P sockets block until a slot is free; HTTP and MCP
+    // sockets are turned away with a busy reply instead of blocking, so
+    // that they do not stall the listener or the other protocols.
+    if (_is_http_socket or _is_mcp_socket)
+    {
+        _slot_claimed = _socket_manager->try_claim_slot();
+        _slot_denied = not _slot_claimed;
+    }
+    else
+    {
+        _socket_manager->wait_available_slot();
+        _slot_claimed = true;
+    }
 }
 
 // ==================================================================
@@ -318,6 +338,33 @@ void ServerSocket::handle_connection(void)
     _tid = gettid();
     _pth = pthread_self();
     logger().debug("ServerSocket::handle_connection()");
+
+    // If the socket cap was reached, this HTTP/MCP connection was turned
+    // away by set_connection(). Reply "busy, retry later" and close,
+    // instead of serving it. Console and 9P sockets never reach here with
+    // _slot_denied set; they waited for a slot in set_connection().
+    if (_slot_denied)
+    {
+        try
+        {
+            if (_is_http_socket)
+                Send("HTTP/1.1 503 Service Unavailable\r\n"
+                     "Retry-After: 60\r\nContent-Length: 0\r\n"
+                     "Connection: close\r\n\r\n");
+            else
+                Send("{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":"
+                     "{\"code\":-32000,\"message\":\"Server busy; "
+                     "retry after 60 seconds\"}}\n");
+        }
+        catch (const std::system_error& e)
+        {
+            // The client may already have gone away; just close.
+        }
+        _last_activity = time(nullptr);
+        _status = CLOSE;
+        delete this;
+        return;
+    }
 
     // The line protocols set up here; HTTP defers until its header
     // is complete (HandshakeLine calls OnConnection).

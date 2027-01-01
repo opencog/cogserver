@@ -63,6 +63,15 @@ protected:
     bool _is_console;
     bool _is_9p_socket;
 
+    // Socket-slot state. Console (telnet) and 9P sockets block until a
+    // slot is free; HTTP and MCP sockets are turned away with a busy
+    // reply instead, so they do not stall the listener. _slot_denied is
+    // set for a turned-away HTTP/MCP socket; _slot_claimed records
+    // whether this socket actually holds a slot, so the destructor only
+    // releases slots it acquired.
+    bool _slot_denied;
+    bool _slot_claimed;
+
     // Part of the network fence -- used to synchronize *all* sockets.
     bool _in_barrier;
 

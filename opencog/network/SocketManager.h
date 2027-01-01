@@ -72,6 +72,7 @@ protected:
 	void add_sock(ServerSocket*);
 	void rem_sock(ServerSocket*);
 	void wait_available_slot();
+	bool try_claim_slot();
 	void release_slot();
 	bool is_network_gone() const { return _network_gone; }
 
