@@ -23,7 +23,10 @@
 
 #include <sys/types.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <time.h>
+#include <arpa/inet.h>
+#include <cstring>
 
 #include <opencog/atomspace/AtomSpace.h>
 #include <opencog/atoms/atom_types/atom_names.h>
@@ -203,6 +206,118 @@ void tik_tik_tik(int tid, int reps)
 	close(sock);
 }
 
+// Connect to the test server's shell port, with a receive timeout,
+// so that a failed interrupt cannot hang the test.
+int shell_connect(void)
+{
+	int sock = socket(AF_INET, SOCK_STREAM, 0);
+	if (0 > sock) return -1;
+
+	struct sockaddr_in server;
+	memset(&server, 0, sizeof(server));
+	server.sin_addr.s_addr = inet_addr("127.0.0.1");
+	server.sin_family = AF_INET;
+	server.sin_port = htons(17333);
+
+	if (0 != connect(sock, (struct sockaddr*)&server, sizeof(server)))
+	{
+		close(sock);
+		return -1;
+	}
+
+	struct timeval tv;
+	tv.tv_sec = 1;
+	tv.tv_usec = 0;
+	setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+	return sock;
+}
+
+// Send a long-running command, then ctrl-C, then a probe command;
+// wait for the probe's marker in the reply. If the interrupt worked,
+// the evaluator finishes the interrupted command and answers the
+// probe promptly, so the marker shows up quickly. If the interrupt
+// failed, the evaluator is still busy, and the probe is never
+// answered within the deadline.
+//
+// The socket is kept open, and the reply is actually observed: an
+// earlier version of the interrupt test used `nc -q 0`, which exits
+// as soon as it has sent its input, so its timing assertion proved
+// nothing about the server.
+//
+// The ctrl-C is sent with a trailing newline, which delivers it
+// under both the old and the new line-buffering behavior of the
+// console reader.
+//
+// Returns the number of seconds from the interrupt byte until the
+// marker was seen, or -1.0 if the session never answered. `reply`
+// receives everything that was seen.
+double interrupt_probe(int sock, const std::string& long_cmd,
+                       char interrupt_byte,
+                       const std::string& probe_cmd,
+                       const std::string& marker,
+                       std::string& reply)
+{
+	send(sock, long_cmd.c_str(), long_cmd.size(), 0);
+
+	// Let the long command start running.
+	usleep(300000);
+
+	struct timeval t_start;
+	gettimeofday(&t_start, nullptr);
+
+	// The interrupt byte, followed by a newline: the newline
+	// delivers it under both the old and the new line-buffering
+	// behavior of the console reader.
+	const char ctrl[] = {interrupt_byte, '\n'};
+	send(sock, ctrl, 2, 0);
+	send(sock, probe_cmd.c_str(), probe_cmd.size(), 0);
+
+	// Wait for the marker.
+	const double deadline = 5.0;
+	while (reply.npos == reply.find(marker))
+	{
+		char buf[1000];
+		int rc = recv(sock, buf, sizeof(buf), 0);
+		if (0 > rc)
+		{
+			// A signal interrupted the recv; the connection is
+			// still alive, so retry. (The server and this test
+			// run in one process, and the interrupt path
+			// delivers signals to it.) Only a real timeout or a
+			// closed connection ends the wait.
+			if (EINTR == errno)
+			{
+				struct timeval t_eintr;
+				gettimeofday(&t_eintr, nullptr);
+				if (deadline < (t_eintr.tv_sec - t_start.tv_sec)) break;
+				continue;
+			}
+			printf("interrupt_probe: recv returned %d errno=%d (%s)\n",
+			       rc, errno, strerror(errno));
+			break;
+		}
+		reply.append(buf, rc);
+		struct timeval t_now;
+		gettimeofday(&t_now, nullptr);
+		double elapsed = (t_now.tv_sec - t_start.tv_sec)
+		               + 1e-6*(t_now.tv_usec - t_start.tv_usec);
+		if (deadline < elapsed) break;
+	}
+
+	struct timeval t_end;
+	gettimeofday(&t_end, nullptr);
+	double elapsed = (t_end.tv_sec - t_start.tv_sec)
+	               + 1e-6*(t_end.tv_usec - t_start.tv_usec);
+
+	if (reply.npos == reply.find(marker))
+	{
+		printf("interrupt_probe: marker not found; reply was:\n>>>%s<<<\n",
+		       reply.c_str());
+		return -1.0;
+	}
+	return elapsed;
+}
+
 class ShellUTest :  public CxxTest::TestSuite
 {
 private:
@@ -289,41 +404,79 @@ public:
 		time_t t0 = time(0);
 		logger().debug("BEGIN TEST: %s", __FUNCTION__);
 
-		time_t start = time(0);
+		// Ctrl-C (^C), cancel (^X) and escape (^[) must each kill a
+		// running (sleep 42): the session must then answer a probe
+		// promptly. The reply is observed over a kept-open socket;
+		// an earlier version of this test used `nc -q 0`, which exits
+		// as soon as it has sent its input, so its timing assertion
+		// proved nothing about the server.
+		const char interrupts[] = {'\x16', '\x18', '\x1b'};
+		for (char ic : interrupts)
+		{
+			int sock = shell_connect();
+			TS_ASSERT(0 < sock);
 
-		// The hexadecimal \x16 is ctrl-C.
-		// The interrupt should kill the sleep immediately.
-		// Elapsed time should be well under a second.
-		int rc = system("printf '(sleep 42)\\n\x16' | nc -q 0 localhost 17333");
-		if (rc != 0) logger().warn("Error: first call failed");
-		TS_ASSERT_EQUALS(rc, 0);
+			// Enter the scheme shell.
+			send(sock, "scm\n", 4, 0);
+			char rep[1000];
+			recv(sock, rep, sizeof(rep), 0); // banner and prompt
 
-		time_t end = time(0);
-		TS_ASSERT_LESS_THAN (end - start, 2);
-		logger().debug("Elapsed seconds: %ld", end-start);
+			std::string reply;
+			double elapsed = interrupt_probe(sock, "(sleep 42)\n", ic,
+				"(display \"alive-MARKER\")\n", "alive-MARKER", reply);
+			printf("interrupt %02x: session answered after %.2fs\n",
+			       (unsigned char)ic, elapsed);
+			TS_ASSERT(0 <= elapsed);   // the session answered
+			TS_ASSERT(elapsed < 2.0);  // and promptly
 
-		start = time(0);
-		// The hexadecimal \x18 is ctrl-X aka "cancel"
-		rc = system("printf '(sleep 43)\\n\x18' | nc -q 0 localhost 17333");
-		if (rc != 0) logger().warn("Error: first call failed");
-		TS_ASSERT_EQUALS(rc, 0);
-
-		end = time(0);
-		TS_ASSERT_LESS_THAN (end - start, 2);
-		logger().debug("First elapsed: %ld", end-start);
-
-		start = time(0);
-		// The hexadecimal \x1b is ctrl-[ aka "escape"
-		rc = system("printf '(sleep 44)\\n\x1b' | nc -q 0 localhost 17333");
-		if (rc != 0) logger().warn("Error: second call failed");
-		TS_ASSERT_EQUALS(rc, 0);
-
-		end = time(0);
-		TS_ASSERT_LESS_THAN (end - start, 2);
-		logger().debug("Second elapsed: %ld", end-start);
+			send(sock, ".\n", 2, 0);
+			close(sock);
+		}
 		usleep(50000);
 
 		printf("TEST testControlC: %ld seconds\n", time(0) - t0);
+		logger().debug("END TEST: %s", __FUNCTION__);
+	}
+
+	// Ctrl-C must interrupt an infinite python loop, the way it does
+	// in a python REPL: the loop unwinds with a KeyboardInterrupt,
+	// and the session answers a probe promptly.
+	void testControlCpy()
+	{
+		time_t t0 = time(0);
+		logger().debug("BEGIN TEST: %s", __FUNCTION__);
+
+		int sock = shell_connect();
+		TS_ASSERT(0 < sock);
+
+		// Enter the python shell.
+		send(sock, "py\n", 3, 0);
+		char rep[1000];
+		recv(sock, rep, sizeof(rep), 0); // banner and prompt
+
+		// A time-capped infinite loop: if the interrupt fails, the
+		// loop ends by itself after 15 s, so nothing is stuck
+		// forever. A sleep loop, so a failure does not burn CPU.
+		std::string long_cmd =
+			"import time\n"
+			"t_end = time.time() + 15\n"
+			"while time.time() < t_end: time.sleep(0.05)\n";
+
+		std::string reply;
+		double elapsed = interrupt_probe(sock, long_cmd, '\x16',
+			"print(\"alive-MARKER\")\n", "alive-MARKER", reply);
+		printf("python interrupt: session answered after %.2fs\n", elapsed);
+		TS_ASSERT(0 <= elapsed);   // the session answered
+		TS_ASSERT(elapsed < 2.0);  // and promptly
+
+		// As in a REPL, the interrupted loop reports a
+		// KeyboardInterrupt.
+		TS_ASSERT(reply.npos != reply.find("KeyboardInterrupt"));
+
+		send(sock, ".\n", 2, 0);
+		close(sock);
+
+		printf("TEST testControlCpy: %ld seconds\n", time(0) - t0);
 		logger().debug("END TEST: %s", __FUNCTION__);
 	}
 
