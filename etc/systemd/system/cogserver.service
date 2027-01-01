@@ -1,0 +1,38 @@
+[Unit]
+Description=CogServer
+
+# Requires network at startup.
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# simple = the cogserver runs in the foreground (does NOT fork/daemonize).
+Type=simple
+
+# Run unprivileged for minimal permissions:
+# useradd -r -M -s /usr/sbin/nologin cogserver
+User=cogserver
+Group=cogserver
+
+# Restart when crashed.
+# Restart=on-failure
+
+# Restart even if intentionally taken down, not just crashes.
+Restart=always
+RestartSec=5
+
+# Set ProtectSystem=strict below, so need explicit read-write perms
+WorkingDirectory=/var/lib/cogserver
+ReadWritePaths=/var/lib/cogserver
+
+# Log to stdout, so that journald controls and rate-limits.
+ExecStart=/usr/local/bin/cogserver -DLOG_TO_STDOUT=TRUE
+
+# --- hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
