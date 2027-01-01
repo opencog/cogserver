@@ -103,16 +103,17 @@ ServerSocket::~ServerSocket()
 
     Exit();
 
-    // Unregister from socket manager
-    _socket_manager->rem_sock(this);
-
-    // If anyone is waiting for a socket, let them know that we've
-    // freed one up. This appplies only to claimed slots; the HTTP/MCP
-    // slots were never claimed; they were opened only long enough to
-    // send a "please go away, we're busy" message, then slammed shut
-    // again.
+    // Unregister from the socket manager and free the slot. Both apply
+    // only if this socket actually claimed one: a turned-away HTTP/MCP
+    // connection (cap reached) never claimed a slot and was never
+    // registered, so there is nothing to undo. The pairs match:
+    // add_sock() in set_connection() pairs with rem_sock() here, and
+    // the slot claim pairs with release_slot().
     if (_slot_claimed)
+    {
+        _socket_manager->rem_sock(this);
         _socket_manager->release_slot();
+    }
 
     // An attempt to delete an asio socket, after being stopped with
     // `asio::io_service::stop()` will result in a crash, deep
@@ -320,6 +321,11 @@ void ServerSocket::set_connection(asio::ip::tcp::socket* sock)
     {
         _slot_claimed = _socket_manager->try_claim_slot();
         _slot_denied = not _slot_claimed;
+
+        // A claimed HTTP/MCP socket is being served, so register it;
+        // a turned-away one is not served and stays out of the registry.
+        if (_slot_claimed)
+            _socket_manager->add_sock(this);
     }
     else
     {
