@@ -261,9 +261,8 @@ public:
 
 	// ----------------------------------------------------------
 	// Binary payloads pass through untouched: embedded NULs,
-	// newlines, carriage returns, ctrl-D, telnet IAC, and the
-	// 0x01 0x21 pattern that the telnet path discards as D-Bus
-	// garbage must all survive the round trip.
+	// newlines, carriage returns, ctrl-D, telnet IAC, and a
+	// 0x01 0x21 prefix must all survive the round trip.
 	void test_binary_payload(void)
 	{
 		logger().info("BEGIN TEST: %s", __FUNCTION__);

@@ -87,14 +87,9 @@ protected:
     virtual void idle_probe(void);
 
     /**
-     * Log a warning if the received line contains control characters
-     * (bytes 0x00 through 0x1f).  The text protocols -- console, HTTP
-     * and MCP -- should never carry these; if they do, it is likely
-     * that some other program (e.g. a local D-Bus daemon) is talking
-     * to us.  Websockets carry binary data, and 9P is a binary
-     * protocol, so neither of those is checked.
+     * Hexdump a garbage console message
      */
-    void log_control_chars(const std::string& line);
+    void report_garbage_connection(const std::string& line);
 
     /**
      * Report human-readable stats for this socket.
@@ -115,13 +110,6 @@ public:
     void act_as_mcp(void) { _is_mcp_socket = true; }
     void act_as_console(void) { _is_console = true; }
     void act_as_9p(void) { _is_9p_socket = true; }
-
-    /**
-     * Return true if the string contains any control character, i.e.
-     * any byte in the range 0x00 through 0x1f.  Split out from
-     * log_control_chars() so that it can be unit-tested.
-     */
-    static bool has_control_char(const std::string& line);
 
     // Access to socket manager for derived classes
     SocketManager* get_socket_manager() { return _socket_manager; }
