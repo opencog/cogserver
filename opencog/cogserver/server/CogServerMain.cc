@@ -29,6 +29,7 @@
 #include <locale.h>
 #include <signal.h>
 #include <string.h>
+#include <cstdlib>
 
 #include <sstream>
 #include <string>
@@ -45,6 +46,18 @@
 #include <opencog/cogserver/version.h>
 
 using namespace opencog;
+
+// The default log file for cogserver. The cogutil logger defaults to
+// /tmp/opencog.log, but cogserver's help text promises
+// /tmp/cogserver.log, so set that as the default here. An explicit
+// -DLOG_FILE= overrides it.
+static std::string default_log_filename(void)
+{
+    const char* tmpdir = getenv("TMPDIR");
+    if (nullptr == tmpdir || '\0' == tmpdir[0])
+        return "/tmp/cogserver.log";
+    return std::string(tmpdir) + "/cogserver.log";
+}
 
 static void usage(const char* progname)
 {
@@ -81,6 +94,10 @@ void sighand(int sig)
 
 int main(int argc, char *argv[])
 {
+    // Log to cogserver's own default log file, not cogutil's generic
+    // one. An explicit -DLOG_FILE= (parsed below) overrides this.
+    logger().set_filename(default_log_filename());
+
     // Get the locale from the environment...
     // Perhaps we should someday get it from the config file ???
     setlocale(LC_ALL, "");
