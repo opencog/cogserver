@@ -448,8 +448,9 @@ void GenericShell::line_discipline(const std::string &expr)
 	// by itself. This means "leave the shell". We leave the shell by
 	// unsetting the shell pointer in the ConsoleSocket.
 	// 0x4 is ASCII EOT, which is what ctrl-D at keybd becomes.
-	if ((false == _evaluator->input_pending()) and
-	    ((EOT == expr[len-1]) or ((1 == len) and ('.' == expr[0]))))
+	// This exits even in continuation mode (pending input); the pending
+	// input is discarded when the evaluator returns to its pool.
+	if ((EOT == expr[len-1]) or ((1 == len) and ('.' == expr[0])))
 	{
 		logger().debug("[GenericShell] got control-D; exiting shell");
 		self_destruct = true;

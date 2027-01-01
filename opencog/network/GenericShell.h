@@ -65,7 +65,9 @@ class GenericShell : public EvalProvider
 		concurrent_queue<std::string> evalque;
 		volatile bool _init_done;
 
-		void enqueue_work(const std::string&);
+		// Virtual so a hermetic test can neutralize it: it needs a
+		// socket, which the test shell does not have.
+		virtual void enqueue_work(const std::string&);
 
 	protected:
 		std::string abort_prompt;

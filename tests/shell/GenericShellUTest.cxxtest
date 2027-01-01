@@ -80,6 +80,40 @@ public:
 	virtual void interrupt(void) {}
 };
 
+// A fake evaluator whose pending-input (continuation) state can be set.
+class PendingEval : public GenericEval
+{
+	bool _pending = true;
+public:
+	virtual std::string get_name(void) const { return "pending"; }
+	virtual bool input_pending(void) { return _pending; }
+	void set_pending(bool p) { _pending = p; }
+	virtual void begin_eval(void) {}
+	virtual void eval_expr(const std::string& expr) {}
+	virtual std::string poll_result(void) { return ""; }
+	virtual void interrupt(void) {}
+};
+
+// Drives GenericShell's line discipline and exposes the exit state,
+// without a socket. Only inputs that exit are safe to pass (the exit
+// path returns before the work queue, which needs a socket).
+class ExitShell : public GenericShell
+{
+	PendingEval _eval;
+	bool _enqueued = false;
+public:
+	ExitShell() { _evaluator = get_evaluator(); }
+	virtual GenericEval* get_evaluator(void) { return &_eval; }
+	void disc(const std::string& expr) { line_discipline(expr); }
+	bool destructing(void) const { return self_destruct; }
+	std::string output(void) { return get_output(); }
+	bool pending(void) { return _eval.input_pending(); }
+	void set_pending(bool p) { _eval.set_pending(p); }
+	bool enqueued(void) const { return _enqueued; }
+	// Neutralize the real enqueue (it needs a socket); just record it.
+	virtual void enqueue_work(const std::string& expr) { _enqueued = true; }
+};
+
 // Drives GenericShell's round/poll API directly, without a socket.
 template <typename Eval>
 class FakeShell : public GenericShell
@@ -145,6 +179,37 @@ public:
 		std::string second = shell.poll();
 		TSM_ASSERT("error must be reported via the error channel",
 		           second.find("FakeError") != std::string::npos);
+	}
+
+	// A lone '.' must exit the shell even while the evaluator is in
+	// continuation mode (pending input). The pending input is discarded.
+	void testExitDuringContinuation()
+	{
+		ExitShell shell;
+		TSM_ASSERT("shell starts in continuation", shell.pending());
+
+		shell.disc(".");
+		TSM_ASSERT("'.' must exit during continuation", shell.destructing());
+		TSM_ASSERT("exit message shown",
+		           shell.output().find("Exiting the shell") != std::string::npos);
+	}
+
+	// ^D must exit the shell even in continuation mode.
+	void testCtrlDExitsDuringContinuation()
+	{
+		ExitShell shell;
+		std::string eot(1, '\x04');
+		shell.disc(eot);
+		TSM_ASSERT("^D must exit during continuation", shell.destructing());
+	}
+
+	// Regression: exit still works when not in continuation.
+	void testExitNormalStillWorks()
+	{
+		ExitShell shell;
+		shell.set_pending(false);
+		shell.disc(".");
+		TSM_ASSERT("'.' exits when not in continuation", shell.destructing());
 	}
 
 }; // class
