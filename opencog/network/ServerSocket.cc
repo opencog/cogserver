@@ -92,12 +92,8 @@ ServerSocket::ServerSocket(SocketManager* mgr) :
     _last_activity = _start_time;
     _tid = 0;
     _pth = 0;
-    _status = START;
+    _status = BLOCK;
     _line_count = 0;
-
-    // The socket slot is acquired in set_connection(), once the socket
-    // type is known: console and 9P block until a slot is free, while
-    // HTTP and MCP are turned away with a busy reply instead.
 }
 
 ServerSocket::~ServerSocket()
@@ -110,9 +106,11 @@ ServerSocket::~ServerSocket()
     // Unregister from socket manager
     _socket_manager->rem_sock(this);
 
-    // If anyone is waiting for a socket, let them know that
-    // we've freed one up. Only if this socket actually held a slot;
-    // a turned-away HTTP/MCP socket never claimed one.
+    // If anyone is waiting for a socket, let them know that we've
+    // freed one up. This appplies only to claimed slots; the HTTP/MCP
+    // slots were never claimed; they were opened only long enough to
+    // send a "please go away, we're busy" message, then slammed shut
+    // again.
     if (_slot_claimed)
         _socket_manager->release_slot();
 
@@ -323,8 +321,10 @@ void ServerSocket::set_connection(asio::ip::tcp::socket* sock)
     }
     else
     {
+	_status = BLOCK;
         _socket_manager->wait_available_slot();
         _slot_claimed = true;
+	_status = START;
     }
 }
 
@@ -339,12 +339,13 @@ void ServerSocket::handle_connection(void)
     _pth = pthread_self();
     logger().debug("ServerSocket::handle_connection()");
 
-    // If the socket cap was reached, this HTTP/MCP connection was turned
-    // away by set_connection(). Reply "busy, retry later" and close,
+    // If the socket cap was reached, this HTTP/MCP connection was marked
+    // denied by set_connection(). Reply "busy, retry later" and close,
     // instead of serving it. Console and 9P sockets never reach here with
-    // _slot_denied set; they waited for a slot in set_connection().
+    // _slot_denied set; they block in set_connection().
     if (_slot_denied)
     {
+        _status = CLOSE;
         try
         {
             if (_is_http_socket)
@@ -361,7 +362,6 @@ void ServerSocket::handle_connection(void)
             // The client may already have gone away; just close.
         }
         _last_activity = time(nullptr);
-        _status = CLOSE;
         delete this;
         return;
     }
