@@ -1,0 +1,77 @@
+/*
+ * tests/network/ControlCharsUTest.cxxtest
+ *
+ * Test the control-character scanner (ServerSocket::has_control_char)
+ * that the cogserver uses to spot non-text clients -- e.g. a D-Bus
+ * daemon -- on its text protocols (console, HTTP, MCP).
+ *
+ * Copyright (C) 2026 OpenCog Foundation
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+#include <cxxtest/TestSuite.h>
+
+#include <string>
+#include <vector>
+
+#include <opencog/network/ServerSocket.h>
+
+using namespace opencog;
+
+class ControlCharsUTest : public CxxTest::TestSuite
+{
+public:
+	// Build a string from explicit byte values.  C++ hex escapes such
+	// as "\x1f" greedily consume any following hex-digit characters,
+	// so assembling strings byte-by-byte avoids that ambiguity.
+	static std::string bytes(const std::vector<int>& vals)
+	{
+		std::string s;
+		for (int v : vals) s.push_back((char) v);
+		return s;
+	}
+
+	// ----------------------------------------------------------
+	// Ordinary text carries no control characters.
+	void test_plain_text(void)
+	{
+		TS_ASSERT_EQUALS(false, ServerSocket::has_control_char(""));
+		TS_ASSERT_EQUALS(false, ServerSocket::has_control_char("hello world"));
+		TS_ASSERT_EQUALS(false, ServerSocket::has_control_char("(+ 1 1)"));
+		TS_ASSERT_EQUALS(false, ServerSocket::has_control_char("{\"json\": 1}"));
+		TS_ASSERT_EQUALS(false, ServerSocket::has_control_char("GET /json HTTP/1.1"));
+	}
+
+	// ----------------------------------------------------------
+	// Every byte in the range 0x00 through 0x1f is a control character.
+	void test_control_range(void)
+	{
+		for (int v = 0x00; v <= 0x1f; v++)
+		{
+			TS_ASSERT_EQUALS(true, ServerSocket::has_control_char(bytes({v})));
+		}
+	}
+
+	// ----------------------------------------------------------
+	// A control character is detected wherever it appears in the line.
+	void test_control_anywhere(void)
+	{
+		TS_ASSERT_EQUALS(true, ServerSocket::has_control_char(bytes({0x41, 0x01, 0x42})));
+		TS_ASSERT_EQUALS(true, ServerSocket::has_control_char(bytes({0x00, 0x41})));
+		TS_ASSERT_EQUALS(true, ServerSocket::has_control_char(bytes({0x41, 0x1f})));
+		// The D-Bus-style 0x01 0x21 prefix: 0x01 is a control character.
+		TS_ASSERT_EQUALS(true, ServerSocket::has_control_char(bytes({0x01, 0x21, 0x00})));
+	}
+
+	// ----------------------------------------------------------
+	// Bytes at 0x20 and above are not control characters.  Note that
+	// 0x7f (DEL) is deliberately outside the 0x00-0x1f range.
+	void test_not_control(void)
+	{
+		TS_ASSERT_EQUALS(false, ServerSocket::has_control_char(bytes({0x20})));
+		TS_ASSERT_EQUALS(false, ServerSocket::has_control_char(bytes({0x7f})));
+		TS_ASSERT_EQUALS(false, ServerSocket::has_control_char(bytes({0x80})));
+		TS_ASSERT_EQUALS(false, ServerSocket::has_control_char(bytes({0xff})));
+		TS_ASSERT_EQUALS(false, ServerSocket::has_control_char(bytes({0x41, 0x20, 0x42})));
+	}
+};

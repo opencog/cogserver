@@ -163,6 +163,64 @@ void ServerSocket::idle_probe(void)
     Send(buf);
 }
 
+// Return true if the string contains any control character, i.e.
+// any byte in the range 0x00 through 0x1f.  The text protocols
+// (console, HTTP, MCP) should never carry these; seeing them usually
+// means that some non-cogserver client is talking to us.  Split out
+// from log_control_chars() so that it can be unit-tested.
+bool ServerSocket::has_control_char(const std::string& line)
+{
+    for (unsigned char c : line)
+    {
+        if (c <= 0x1f) return true;
+    }
+    return false;
+}
+
+// Log a warning if the received line contains control characters.
+// The log line names the protocol, the peer address, and a hex dump
+// of the line, to help identify the source of the garbage.  Called
+// for the text protocols only; websockets (binary) and 9P are not
+// checked.
+void ServerSocket::log_control_chars(const std::string& line)
+{
+    if (not has_control_char(line)) return;
+
+    const char* kind = "unknown";
+    if (_is_console) kind = "console";
+    else if (_is_http_socket) kind = "http";
+    else if (_is_mcp_socket) kind = "mcp";
+    else if (_is_9p_socket) kind = "9p";
+
+    // Hex-dump the line, capped so that a very long line cannot
+    // flood the log.
+    std::string hex;
+    const size_t cap = 64;
+    for (size_t i = 0; i < line.size() and i < cap; i++)
+    {
+        char buf[4];
+        snprintf(buf, sizeof(buf), "%02x ", (unsigned char) line[i]);
+        hex += buf;
+    }
+    if (cap < line.size()) hex += "...";
+
+    // Best-effort peer address; the socket might be gone.
+    std::string peer = "unknown";
+    if (_socket)
+    {
+        try
+        {
+            asio::ip::tcp::endpoint ep = _socket->remote_endpoint();
+            peer = ep.address().to_string() + ":" + std::to_string(ep.port());
+        }
+        catch (...) {}
+    }
+
+    logger().warn("ServerSocket: control characters received on %s socket "
+        "from %s (line of %zu bytes): %s",
+        kind, peer.c_str(), line.size(), hex.c_str());
+}
+
 void ServerSocket::Send(const asio::const_buffer& buf)
 {
     OC_ASSERT(_socket, "Use of socket after it's been closed!\n");
@@ -272,6 +330,16 @@ void ServerSocket::handle_connection(void)
         {
             _status = IWAIT;
             std::string line = get_protocol_line(b);
+
+            // The text protocols should never carry control characters;
+            // log if they do, to help identify non-cogserver clients
+            // (e.g. a D-Bus daemon).  Websockets carry binary data, and
+            // 9P is a binary protocol, so neither is checked.  For HTTP,
+            // the line returned here is the request body (user data), so
+            // it is not checked here; the HTTP request and header lines
+            // are checked in WebServer::get_protocol_line().
+            if ((_is_console or _is_mcp_socket) and not _do_frame_io)
+                log_control_chars(line);
 
             if (_is_console)
             {

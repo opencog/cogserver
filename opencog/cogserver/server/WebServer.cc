@@ -380,6 +380,12 @@ std::string WebServer::get_protocol_line(asio::streambuf& b)
 			if (not line.empty() and line[line.length()-1] == '\r') {
 				line.erase(line.end()-1);
 			}
+			// The request line and the header lines are text; log any
+			// control characters, to help identify non-cogserver
+			// clients.  (The request body, read below, is user data and
+			// is not checked; websocket frames are handled above and are
+			// binary, so they are not checked either.)
+			log_control_chars(line);
 			HandshakeLine(line);
 		}
 

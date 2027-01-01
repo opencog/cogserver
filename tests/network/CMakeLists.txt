@@ -5,3 +5,4 @@ LINK_LIBRARIES(
 )
 
 ADD_CXXTEST(NineFramingUTest)
+ADD_CXXTEST(ControlCharsUTest)
