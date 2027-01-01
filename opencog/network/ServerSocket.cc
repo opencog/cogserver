@@ -307,13 +307,15 @@ void ServerSocket::set_connection(asio::ip::tcp::socket* sock)
     if (_socket) delete _socket;
     _socket = sock;
 
-    _socket_manager->add_sock(this);
-
-    // Acquire a socket slot. The socket type is known here (the caller
-    // sets the type flag before calling set_connection()). Console
-    // (telnet) and 9P sockets block until a slot is free; HTTP and MCP
-    // sockets are turned away with a busy reply instead of blocking, so
-    // that they do not stall the listener or the other protocols.
+    // Attempt to acquire a socket slot. If there are not enough free
+    // slots, block the console and 9P clients until one frees up.
+    // This puts the CogStorageNode clients into a queue, to wait thier
+    // tern. We queue them to avoid over-consuming thread resoources
+    // (one socket per thread).
+    //
+    // If there are not enough slots, and this is an HTTP or MCP
+    // connection, just tell them to "go away, we're busy" so that
+    // web traffic routers do not get surprised by the stall.
     if (_is_http_socket or _is_mcp_socket)
     {
         _slot_claimed = _socket_manager->try_claim_slot();
@@ -321,10 +323,12 @@ void ServerSocket::set_connection(asio::ip::tcp::socket* sock)
     }
     else
     {
-	_status = BLOCK;
+        _status = BLOCK;
         _socket_manager->wait_available_slot();
         _slot_claimed = true;
-	_status = START;
+
+        _socket_manager->add_sock(this);
+        _status = START;
     }
 }
 
