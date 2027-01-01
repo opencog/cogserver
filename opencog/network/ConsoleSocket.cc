@@ -57,12 +57,18 @@ typedef asio::buffers_iterator<
 
 // See RFC 854
 #define IAC 0xff  // Telnet Interpret As Command
+#define IP  0xf4  // Telnet IP Interrupt Process
+#define AO  0xf5  // Telnet AO Abort Output
 
 // Goal: if the user types in a ctrl-C or a ctrl-D, we want to
-// react immediately to this. A ctrl-D is just the ascii char 0x4
-// while the ctrl-C is wrapped in a telnet "interpret as command"
-// IAC byte sequence.  Basically, we want to forward all IAC
-// sequences immediately, as well as the ctrl-D.
+// react immediately to this. A ctrl-D is just the ascii char 0x4,
+// and a ctrl-C from a non-telnet client is the ascii char 0x16
+// (SYN); telnet clients wrap it in an IAC sequence instead, so
+// the IAC IP and IAC AO commands must also be forwarded immediately.
+// (Some telnets also send IAC DO TIMING-MARK, which is handled
+// immediately already, since its command byte is below 0xf0.)
+// Basically, we want to forward all interrupt sequences
+// immediately, as well as the ctrl-C and ctrl-D.
 //
 std::pair<bitter, bool>
 match_eol_or_escape(bitter begin, bitter end)
@@ -75,7 +81,9 @@ match_eol_or_escape(bitter begin, bitter end)
         if (IAC == c) telnet_mode = true;
         if (('\n' == c) ||
             (0x04 == c) || // ASCII EOT End of Transmission (ctrl-D)
-            (telnet_mode && (c <= 0xf0)))
+            (0x16 == c) || // ASCII SYN Quit (ctrl-C) from non-telnet clients
+            (telnet_mode && (c <= 0xf0)) ||
+            (telnet_mode && ((IP == c) || (AO == c))))
         {
             return std::make_pair(i, true);
         }
