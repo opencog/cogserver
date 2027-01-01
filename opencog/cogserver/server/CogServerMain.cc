@@ -60,6 +60,7 @@ static void usage(const char* progname)
         << "LOG_FILE = /tmp/cogserver.log\n"
         << "LOG_LEVEL = info\n"
         << "LOG_TO_STDOUT = false\n"
+        << "LOG_TO_FILE = true\n"
         << "ANSI_PROMPT = ^[[0;32mopencog^[[1;32m> ^[[0m\n"
         << "PROMPT = opencog> \n"
         << "ANSI_SCM_PROMPT = ^[[0;34mguile^[[1;34m> ^[[0m\n"
@@ -134,6 +135,15 @@ int main(int argc, char *argv[])
                 {
                     if (not ('f' == value[0] or 'F' == value[0] or '0' == value[0]))
                         logger().set_print_to_stdout_flag(true);
+                }
+                if (0 == optionName.compare("LOG_TO_FILE"))
+                {
+                    // File logging is on by default; only a false-ish
+                    // value turns it off. With it off, nothing is written
+                    // to the log file, while stdout logging (LOG_TO_STDOUT)
+                    // keeps working.
+                    if ('f' == value[0] or 'F' == value[0] or '0' == value[0])
+                        logger().set_print_to_file_flag(false);
                 }
             }
         } else if (c == 'p') {
