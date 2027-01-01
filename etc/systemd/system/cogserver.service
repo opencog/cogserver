@@ -26,7 +26,7 @@ WorkingDirectory=/var/lib/cogserver
 ReadWritePaths=/var/lib/cogserver
 
 # Log to stdout, so that journald controls and rate-limits.
-ExecStart=/usr/local/bin/cogserver -DLOG_TO_STDOUT=TRUE
+ExecStart=/usr/local/bin/cogserver -DLOG_TO_STDOUT=TRUE -DLOG_TO_FILE=FALSE
 
 # --- hardening
 NoNewPrivileges=true
