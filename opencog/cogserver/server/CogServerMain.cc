@@ -135,33 +135,38 @@ int main(int argc, char *argv[])
             // Find the position of '=' separator
             size_t equalPos = text.find('=');
 
+            std::string optionName;
+            std::string value;
             if (equalPos == std::string::npos) {
-                // No '=' found, option has no value
-                std::cerr << "No value given for option "
-                          << text << std::endl;
+                // No '=' found: treat the flag as implicitly TRUE.
+                // That is, -DLOG_TO_STDOUT means -DLOG_TO_STDOUT=TRUE.
+                // Boolean flags are the common case; this avoids
+                // silently dropping a flag that was meant to be on.
+                optionName = text;
+                value = "TRUE";
             } else {
                 // Split at '=' position
-                std::string optionName = text.substr(0, equalPos);
-                std::string value = text.substr(equalPos + 1);
+                optionName = text.substr(0, equalPos);
+                value = text.substr(equalPos + 1);
+            }
 
-                if (0 == optionName.compare("LOG_LEVEL"))
-                    logger().set_level(value);
-                if (0 == optionName.compare("LOG_FILE"))
-                    logger().set_filename(value);
-                if (0 == optionName.compare("LOG_TO_STDOUT"))
-                {
-                    if (not ('f' == value[0] or 'F' == value[0] or '0' == value[0]))
-                        logger().set_print_to_stdout_flag(true);
-                }
-                if (0 == optionName.compare("LOG_TO_FILE"))
-                {
-                    // File logging is on by default; only a false-ish
-                    // value turns it off. With it off, nothing is written
-                    // to the log file, while stdout logging (LOG_TO_STDOUT)
-                    // keeps working.
-                    if ('f' == value[0] or 'F' == value[0] or '0' == value[0])
-                        logger().set_print_to_file_flag(false);
-                }
+            if (0 == optionName.compare("LOG_LEVEL"))
+                logger().set_level(value);
+            if (0 == optionName.compare("LOG_FILE"))
+                logger().set_filename(value);
+            if (0 == optionName.compare("LOG_TO_STDOUT"))
+            {
+                if (not ('f' == value[0] or 'F' == value[0] or '0' == value[0]))
+                    logger().set_print_to_stdout_flag(true);
+            }
+            if (0 == optionName.compare("LOG_TO_FILE"))
+            {
+                // File logging is on by default; only a false-ish
+                // value turns it off. With it off, nothing is written
+                // to the log file, while stdout logging (LOG_TO_STDOUT)
+                // keeps working.
+                if ('f' == value[0] or 'F' == value[0] or '0' == value[0])
+                    logger().set_print_to_file_flag(false);
             }
         } else if (c == 'p') {
             csn->setValue(asp->add_atom(Predicate("*-telnet-port-*")),
