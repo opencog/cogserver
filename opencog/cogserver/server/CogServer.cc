@@ -15,6 +15,7 @@
 
 #include <vector>
 
+#include <opencog/util/exceptions.h>
 #include <opencog/util/Logger.h>
 #include <opencog/util/misc.h>
 #include <opencog/util/platform.h>
@@ -57,23 +58,24 @@ static int get_port(const Handle& hcsn, const char* key)
 // The "*-listen-ip-*" key holds a StringValue containing a vector of
 // IP address strings (set by the -DLISTEN_IP= flag in CogServerMain).
 // The server always listens on the loopback interfaces in addition to
-// these; NetworkServer handles the binding. Addresses that cannot be
-// parsed are logged and skipped.
-// Returns an empty vector if the key is absent or has no understood
-// values; the server then listens on loopback only.
+// these; NetworkServer handles the binding.
+// Returns an empty vector if the key is absent; the server then
+// listens on loopback only. A malformed message (wrong value type, or
+// an unparseable address) throws a RuntimeException, so the user finds
+// out in-band instead of via the log file.
 static std::vector<asio::ip::address> get_listen_ips(const Handle& hcsn)
 {
     std::vector<asio::ip::address> addrs;
 
     AtomSpace* asp = hcsn->getAtomSpace();
-    Handle hkey = asp->add_atom(createNode(PREDICATE_NODE, "*-listen-ip-*"));
+    Handle hkey = asp->add_node(PREDICATE_NODE, "*-listen-ip-*");
     ValuePtr vp = hcsn->getValue(hkey);
     if (nullptr == vp) return addrs;
 
     if (not vp->is_type(STRING_VALUE))
     {
-        logger().warn("[CogServer] ignoring *-listen-ip-*: expected a StringValue");
-        return addrs;
+        throw RuntimeException(TRACE_INFO,
+            "*-listen-ip-* must hold a StringValue of IP addresses");
     }
 
     for (const std::string& str : StringValueCast(vp)->value())
@@ -82,11 +84,9 @@ static std::vector<asio::ip::address> get_listen_ips(const Handle& hcsn)
         asio::ip::address addr = asio::ip::make_address(str, ec);
         if (ec)
         {
-            fprintf(stderr, "Error: invalid LISTEN_IP address \"%s\": %s\n",
+            throw RuntimeException(TRACE_INFO,
+                "invalid LISTEN_IP address \"%s\": %s",
                 str.c_str(), ec.message().c_str());
-            logger().warn("[CogServer] invalid listen IP address \"%s\": %s",
-                str.c_str(), ec.message().c_str());
-            continue;
         }
         addrs.push_back(addr);
     }
