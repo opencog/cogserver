@@ -215,8 +215,7 @@ The system architecture is described in these README's:
 
 * [network/README](opencog/network/README.md)
 * [cogserver/README](opencog/cogserver/server/README.md)
-* [builtin-module/README](opencog/cogserver/modules/commands/README.md)
-* [cython/README](opencog/cython/README.md)
+* [builtin-module/README](opencog/cogserver/modules/README.md)
 
 Security
 --------
