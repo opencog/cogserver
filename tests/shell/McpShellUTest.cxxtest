@@ -25,6 +25,7 @@
 #include <opencog/atomspace/AtomSpace.h>
 #include <opencog/atoms/atom_types/atom_names.h>
 #include <opencog/atoms/value/FloatValue.h>
+#include <opencog/atoms/value/StringValue.h>
 #include <opencog/atoms/value/VoidValue.h>
 #include <opencog/cogserver/atoms/CogServerNode.h>
 
@@ -68,6 +69,8 @@ public:
                        createFloatValue(0.0));
         csrv->setValue(asp->add_atom(Predicate("*-nine-port-*")),
                        createFloatValue(0.0));
+        csrv->setValue(asp->add_atom(Predicate("*-listen-ip-*")),
+                       createStringValue(std::vector<std::string>{"127.0.0.1", "::1"}));
         csrv->setValue(asp->add_atom(Predicate("*-start-*")),
                        createVoidValue());
     }

@@ -83,6 +83,7 @@
    (cog-set-value! csn (Predicate "*-web-port-*") (FloatValue web-port))
    (cog-set-value! csn (Predicate "*-mcp-port-*") (FloatValue 0))
    (cog-set-value! csn (Predicate "*-nine-port-*") (FloatValue 0))
+   (cog-set-value! csn (Predicate "*-listen-ip-*") '("127.0.0.1" "::1"))
    (cog-set-value! csn (Predicate "*-start-*") (VoidValue))
    csn)
 
@@ -105,6 +106,7 @@
 (cog-set-value! single-csn (Predicate "*-web-port-*") (FloatValue single-web-port))
 (cog-set-value! single-csn (Predicate "*-mcp-port-*") (FloatValue 0))
 (cog-set-value! single-csn (Predicate "*-nine-port-*") (FloatValue 0))
+(cog-set-value! single-csn (Predicate "*-listen-ip-*") '("127.0.0.1" "::1"))
 
 ;; Test *-is-running?-* before start
 (test-assert "single-not-running-before-start"

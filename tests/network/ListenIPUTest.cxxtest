@@ -119,7 +119,11 @@ public:
 		csrv->setValue(asp->add_atom(Predicate("*-nine-port-*")),
 		               createFloatValue(0.0));
 
+		// Mirror what CogServerMain sends: loopback plus the
+		// requested addresses.
 		std::vector<std::string> listen_ips;
+		listen_ips.push_back("127.0.0.1");
+		listen_ips.push_back("::1");
 		listen_ips.push_back("127.0.0.2");
 		csrv->setValue(asp->add_atom(Predicate("*-listen-ip-*")),
 		               createStringValue(listen_ips));
@@ -223,7 +227,7 @@ public:
 			close(sock);
 		}
 
-		// Loopback is always bound, even when LISTEN_IP is given.
+		// Loopback is part of the message, so it stays bound.
 		int sock_lo = try_connect("127.0.0.1", NODE_PORT, &err);
 		TS_ASSERT(0 <= sock_lo);
 		if (0 <= sock_lo) close(sock_lo);
