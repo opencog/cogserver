@@ -148,15 +148,17 @@ public:
 	{
 	}
 
-	// Without any LISTEN_IP given, the server listens on loopback
-	// only: 127.0.0.1 works, but other loopback addresses are not
+	// Given loopback only, the server listens on loopback only:
+	// 127.0.0.1 works, but other loopback addresses are not
 	// bound, so connections to them are refused.
 	void testDefaultLoopbackOnly()
 	{
 		logger().debug("BEGIN TEST: %s", __FUNCTION__);
 
+		std::vector<asio::ip::address> addrs;
+		addrs.push_back(asio::ip::make_address("127.0.0.1"));
 		SocketManager mgr;
-		NetworkServer server(DEFAULT_PORT, "ListenIP Default Test", &mgr);
+		NetworkServer server(DEFAULT_PORT, "ListenIP Default Test", &mgr, addrs);
 
 		int err = 0;
 		int sock = try_connect("127.0.0.1", DEFAULT_PORT, &err);
@@ -170,13 +172,14 @@ public:
 		logger().debug("END TEST: %s", __FUNCTION__);
 	}
 
-	// With an explicit listen address, the server binds loopback plus
-	// the given address; other addresses remain unbound.
+	// Given several addresses, the server binds each of them; other
+	// addresses remain unbound.
 	void testExplicitListenAddress()
 	{
 		logger().debug("BEGIN TEST: %s", __FUNCTION__);
 
 		std::vector<asio::ip::address> addrs;
+		addrs.push_back(asio::ip::make_address("127.0.0.1"));
 		addrs.push_back(asio::ip::make_address("127.0.0.2"));
 
 		SocketManager mgr;

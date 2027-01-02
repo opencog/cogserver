@@ -37,11 +37,9 @@ NetworkServer::NetworkServer(unsigned short port, const char* name, SocketManage
 {
     logger().debug("[NetworkServer] constructor for %s at %d", name, port);
 
-    // Build the set of addresses to listen on: always the loopback
-    // interfaces, plus any extra addresses requested by the caller.
+    // Build the set of addresses to listen on: exactly the addresses
+    // requested by the caller, de-duplicated.
     std::vector<asio::ip::address> addrs;
-    addrs.push_back(asio::ip::make_address("127.0.0.1"));
-    addrs.push_back(asio::ip::make_address("::1"));
     for (const asio::ip::address& addr : listen_addrs)
     {
         bool duplicate = false;

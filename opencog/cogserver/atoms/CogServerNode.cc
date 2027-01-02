@@ -76,9 +76,6 @@ void CogServerNode::setAtomSpace(AtomSpace* as)
 
 /// Enable the network servers.
 /// Returns true if the servers were started, false if already running.
-/// If a server fails to start (bad LISTEN_IP address, port that cannot
-/// be bound, ...), the exception propagates to the caller; the caller
-/// is responsible for reporting it.
 bool CogServerNode::startServers()
 {
 	if (CogServer::set_running()) return false;

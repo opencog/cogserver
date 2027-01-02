@@ -39,9 +39,8 @@ namespace opencog
  *
  * The network server supports only one server port. Client applications
  * should use the 'run' method to start listening on that port.
- * The server binds only to the loopback interface by default, plus any
- * additional IP addresses given to the constructor (e.g. a management or
- * VPN interface). It does not bind to all interfaces, so the set of
+ * The server binds exactly to the IP addresses given to the constructor,
+ * one or more; it never binds to all interfaces, so the set of
  * interfaces it listens on is explicitly controlled by the caller.
  */
 class NetworkServer
@@ -51,9 +50,8 @@ protected:
     short _port;
     std::atomic_bool _running;
     asio::io_context _io_service;
-    /// One acceptor per bound IP address. The server always binds the
-    /// loopback interfaces, plus any extra addresses requested by the
-    /// caller; every acceptor listens on the same port.
+    /// One acceptor per bound IP address; every acceptor listens on
+    /// the same port.
     std::vector<std::unique_ptr<asio::ip::tcp::acceptor>> _acceptors;
     /// One listener thread per acceptor.
     std::list<std::thread*> _listener_threads;
@@ -80,10 +78,10 @@ public:
      * Starts the NetworkServer in a new thread.
      * The socket listen happens in the new thread.
      *
-     * The server always listens on the loopback interfaces (127.0.0.1
-     * and ::1). `listen_addrs` gives additional IP addresses to also
-     * listen on; each is bound to the same port. Addresses that cannot
-     * be bound (e.g. not present on this host) are logged and skipped.
+     * The server listens on the given IP addresses only; each is bound
+     * to the same port, with one listener thread per address. Addresses
+     * that cannot be bound (e.g. not present on this host) are logged
+     * and skipped; giving no addresses at all is an error.
      */
     NetworkServer(unsigned short port, const char* name, SocketManager* mgr,
                   const std::vector<asio::ip::address>& listen_addrs = {});
