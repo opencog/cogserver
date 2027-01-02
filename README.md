@@ -219,19 +219,16 @@ The system architecture is described in these README's:
 
 Security
 --------
-The current CogServer implementation is highly insecure. The scheme
-and python modules allow arbitrary code execution on the host, and
-the server currently binds to all host netowrk interfaces. Securing
-the cogserver will require placing it in a container, giving it only
-VPN access, and using a firewall to block the incoming ports.
+The current CogServer implementation offers only modest security
+guarantees. The scheme and python modules allow arbitrary code
+execution on the host; therefore, network access should be regulated.
+By default, the cogserver bind only to the localhost (127.0.0.1 and
+::1). Additional IP's can be exposed; but care should be taken to
+expose only to trusted networks (LANs, VPNs, WireGuard.) All network
+traffic is unencrypted cleartext; use a VPN if you need encryption.
 
 TODO
 ----
-* Add OAuth authentication. This should be provided by some external
-  server wrapper, but how?
-* What about authentication and encryption for the raw telnet/netcat
-  interfaces? Answer: bind to WireGaurd addresses.
-
 * Convert the three network servers to ObjectNodes.
 * Convert the various shells to ObjectNodes.
 * Convert the Requests into messages (So, `(Predicate "list-modules")`,
