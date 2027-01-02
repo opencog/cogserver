@@ -71,8 +71,7 @@ static void usage(const char* progname)
         << "WEB_PORT = 18080\n"
         << "MCP_PORT = 18888\n"
         << "NINE_PORT = 17564\n"
-        << "LISTEN_IP = none (may be repeated; the server listens on\n"
-        << "            localhost plus the given IP address(es) only)\n"
+        << "LISTEN_IP = 127.0.0.1 (Additional IPs may be specified by repeating this flag.)\n"
         << "LOG_FILE = /tmp/cogserver.log\n"
         << "LOG_LEVEL = info\n"
         << "LOG_TO_STDOUT = false\n"
@@ -222,7 +221,20 @@ int main(int argc, char *argv[])
     }
 
     // Server will run forever... until exit command at the telnet port.
-    csn->setValue(asp->add_atom(Predicate("*-run-*")),
-                  createVoidValue());
+    // If the servers fail to start -- e.g. a bad LISTEN_IP address, or
+    // a port that cannot be bound -- report the error on both stdio and
+    // the log, and exit nonzero rather than running as a zombie with no
+    // listeners.
+    try
+    {
+        csn->setValue(asp->add_atom(Predicate("*-run-*")),
+                      createVoidValue());
+    }
+    catch (const std::exception& ex)
+    {
+        fprintf(stderr, "Error: cogserver failed to start: %s\n", ex.what());
+        logger().error("cogserver failed to start: %s", ex.what());
+        exit(1);
+    }
     exit(0);
 }
