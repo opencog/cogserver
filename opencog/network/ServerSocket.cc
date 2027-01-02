@@ -163,6 +163,8 @@ void ServerSocket::idle_probe(void)
     Send(buf);
 }
 
+// Summer 2025, had the D-Bus daemon sending us garbage.
+// It hasn't reproduced recently, but this should trap it.
 void ServerSocket::report_garbage_connection(const std::string& line)
 {
     std::string hex;
@@ -190,7 +192,7 @@ void ServerSocket::report_garbage_connection(const std::string& line)
         catch (...) {}
     }
 
-    logger().error("ServerSocket: console garbage bytes from %s: %s| %s",
+    logger().warn("ServerSocket: console garbage bytes from %s: %s| %s",
         peer.c_str(), hex.c_str(), ascii.c_str());
 }
 
@@ -304,7 +306,7 @@ void ServerSocket::handle_connection(void)
             _status = IWAIT;
             std::string line = get_protocol_line(b);
 
-            // check for garbage bytes
+            // Check for garbage bytes. Summer of 2025, D-Bus was sending these.
             if (_is_console and not _do_frame_io and not line.empty())
             {
                 unsigned char c = (unsigned char) line[0];
