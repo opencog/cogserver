@@ -221,11 +221,16 @@ Security
 --------
 The current CogServer implementation offers only modest security
 guarantees. The scheme and python modules allow arbitrary code
-execution on the host; therefore, network access should be regulated.
-By default, the cogserver bind only to the localhost (127.0.0.1 and
-::1). Additional IP's can be exposed; but care should be taken to
-expose only to trusted networks (LANs, VPNs, WireGuard.) All network
-traffic is unencrypted cleartext; use a VPN if you need encryption.
+execution on the host; the module loader allows arbitrary shared
+libs to be loaded. Therefore, network access should be limited to
+trusted networks. By default, the cogserver binds only to localhost
+(127.0.0.1 and ::1). Additional IP's can be exposed; but care should
+be taken to expose only to trusted networks (LANs, VPNs, WireGuard.)
+All network traffic is unencrypted cleartext; use a VPN if you need
+encryption.
+
+Nothing is password protected and authentication tokens are not used.
+Authentication is outside the scope of this project.
 
 TODO
 ----
