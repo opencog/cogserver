@@ -168,7 +168,9 @@ public:
 		logger().set_print_to_stdout_flag(true);
 
 		_mgr = new SocketManager();
-		_server = new NetworkServer(TEST_PORT, "9P Framing Test Server", _mgr);
+		std::vector<asio::ip::address> addrs;
+		addrs.push_back(asio::ip::make_address("127.0.0.1"));
+		_server = new NetworkServer(TEST_PORT, "9P Framing Test Server", _mgr, addrs);
 		_server->run([](SocketManager* mgr)->ServerSocket*
 			{ return new NineEchoSocket(mgr); });
 

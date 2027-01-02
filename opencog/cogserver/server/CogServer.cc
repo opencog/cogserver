@@ -13,6 +13,9 @@
 #include <sys/time.h>
 #include <sys/prctl.h>
 
+#include <vector>
+
+#include <opencog/util/exceptions.h>
 #include <opencog/util/Logger.h>
 #include <opencog/util/misc.h>
 #include <opencog/util/platform.h>
@@ -21,6 +24,7 @@
 
 #include <opencog/atoms/core/NumberNode.h>
 #include <opencog/atoms/value/FloatValue.h>
+#include <opencog/atoms/value/StringValue.h>
 #include <opencog/cogserver/atoms/CogServerNode.h>
 #include <opencog/cogserver/server/ServerConsole.h>
 #include <opencog/cogserver/server/WebServer.h>
@@ -48,6 +52,42 @@ static int get_port(const Handle& hcsn, const char* key)
         return NumberNodeCast(vp)->get_value();
 
     return 0;
+}
+
+// Helper to extract the listen IP addresses from a CogServerNode.
+// Always listens on loopback; the "*-listen-ip-*" key (a StringValue
+// of IP address strings, set by -DLISTEN_IP= in CogServerMain) adds
+// further addresses. Malformed input throws a RuntimeException.
+static std::vector<asio::ip::address> get_listen_ips(const Handle& hcsn)
+{
+    std::vector<asio::ip::address> addrs;
+    addrs.push_back(asio::ip::make_address("127.0.0.1"));
+    addrs.push_back(asio::ip::make_address("::1"));
+
+    AtomSpace* asp = hcsn->getAtomSpace();
+    Handle hkey = asp->add_node(PREDICATE_NODE, "*-listen-ip-*");
+    ValuePtr vp = hcsn->getValue(hkey);
+    if (nullptr == vp) return addrs;
+
+    if (not vp->is_type(STRING_VALUE))
+    {
+        throw RuntimeException(TRACE_INFO,
+            "*-listen-ip-* must hold a StringValue of IP addresses");
+    }
+
+    for (const std::string& str : StringValueCast(vp)->value())
+    {
+        std::error_code ec;
+        asio::ip::address addr = asio::ip::make_address(str, ec);
+        if (ec)
+        {
+            throw RuntimeException(TRACE_INFO,
+                "invalid LISTEN_IP address \"%s\": %s",
+                str.c_str(), ec.message().c_str());
+        }
+        addrs.push_back(addr);
+    }
+    return addrs;
 }
 
 CogServer::~CogServer()
@@ -88,7 +128,8 @@ void CogServer::enableNetworkServer(const Handle& hcsn)
 
     try
     {
-        _consoleServer = new NetworkServer(port, "Telnet Server", &_socket_manager);
+        _consoleServer = new NetworkServer(port, "Telnet Server", &_socket_manager,
+                                           get_listen_ips(hcsn));
     }
     catch (const std::system_error& ex)
     {
@@ -115,7 +156,8 @@ void CogServer::enableWebServer(const Handle& hcsn)
 
     try
     {
-        _webServer = new NetworkServer(port, "WebSocket Server", &_socket_manager);
+        _webServer = new NetworkServer(port, "WebSocket Server", &_socket_manager,
+                                       get_listen_ips(hcsn));
     }
     catch (const std::system_error& ex)
     {
@@ -149,7 +191,8 @@ void CogServer::enableMCPServer(const Handle& hcsn)
 
     try
     {
-        _mcpServer = new NetworkServer(port, "Model Context Protocol Server", &_socket_manager);
+        _mcpServer = new NetworkServer(port, "Model Context Protocol Server", &_socket_manager,
+                                       get_listen_ips(hcsn));
     }
     catch (const std::system_error& ex)
     {
@@ -182,7 +225,8 @@ void CogServer::enableNineServer(const Handle& hcsn)
 
     try
     {
-        _nineServer = new NetworkServer(port, "Plan 9 Filesystem Server", &_socket_manager);
+        _nineServer = new NetworkServer(port, "Plan 9 Filesystem Server", &_socket_manager,
+                                        get_listen_ips(hcsn));
     }
     catch (const std::system_error& ex)
     {

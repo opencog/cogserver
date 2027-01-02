@@ -12,6 +12,7 @@ INCLUDE(AddCxxtest)
 #                        web 18181, 18281-18283, 18381-18383, 18481
 #   IPv6UTest            telnet 17444
 #   MCPUTest             mcp 17445, web 17446
+#   ListenIPUTest        telnet 17447 (node), 17448 (default), 17449 (extra)
 #   CogServerPythonTest  telnet 17550, 17552, 17560-17562; web 18581, mcp 18889
 #   HttpUTest            web 18681
 #   WebSocketUTest       web 18781
