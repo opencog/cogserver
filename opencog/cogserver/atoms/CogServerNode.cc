@@ -82,21 +82,12 @@ bool CogServerNode::startServers()
 
 	logger().info("Starting the CogServer version %s", COGSERVER_VERSION_STRING);
 
-	// This try-catch block is a historical appendage,
-	// it is here to try to protect us against ASIO insanity.
-	// I think this "never happens any more", but never say never.
-	try
-	{
-		Handle h(get_handle());
-		enableNetworkServer(h);
-		enableWebServer(h);
-		enableMCPServer(h);
-		enableNineServer(h);
-	}
-	catch (const std::exception& ex)
-	{
-		logger().error("Failed to start server: %s", ex.what());
-	}
+	Handle h(get_handle());
+	enableNetworkServer(h);
+	enableWebServer(h);
+	enableMCPServer(h);
+	enableNineServer(h);
+
 	return true;
 }
 
