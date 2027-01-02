@@ -1,0 +1,236 @@
+/*
+ * tests/network/ListenIPUTest.cxxtest
+ *
+ * Copyright (C) 2025 BrainyBlaze Dynamics, Inc.
+ * All Rights Reserved
+ *
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License v3 as
+ * published by the Free Software Foundation and including the exceptions
+ * at http://www.gnu.org/licenses/
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see http://www.gnu.org/licenses/.
+ */
+
+#include <thread>
+#include <unistd.h>
+#include <vector>
+
+#include <sys/types.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <string.h>
+#include <errno.h>
+
+#include <asio/ip/address.hpp>
+
+#include <opencog/atomspace/AtomSpace.h>
+#include <opencog/atoms/atom_types/atom_names.h>
+#include <opencog/atoms/value/FloatValue.h>
+#include <opencog/atoms/value/StringValue.h>
+#include <opencog/atoms/value/VoidValue.h>
+#include <opencog/cogserver/atoms/CogServerNode.h>
+#include <opencog/network/NetworkServer.h>
+#include <opencog/network/SocketManager.h>
+#include <opencog/util/Logger.h>
+
+using namespace opencog;
+
+// Port assignments: 17447 is the telnet port of the CogServerNode
+// started by this suite; 17448 and 17449 are used by the bare
+// NetworkServer tests.
+#define NODE_PORT   17447
+#define DEFAULT_PORT 17448
+#define EXTRA_PORT   17449
+
+// Connect to ipstr:port. Returns the connected socket fd, or -1 on
+// failure; on failure the connect() error code is stored in *err.
+static int try_connect(const char* ipstr, int port, int* err)
+{
+	*err = 0;
+	int sock = socket(AF_INET, SOCK_STREAM, 0);
+	if (sock < 0)
+	{
+		*err = errno;
+		return -1;
+	}
+
+	struct sockaddr_in addr;
+	memset(&addr, 0, sizeof(addr));
+	addr.sin_family = AF_INET;
+	addr.sin_port = htons(port);
+	inet_pton(AF_INET, ipstr, &addr.sin_addr);
+
+	int rc = connect(sock, (struct sockaddr*)&addr, sizeof(addr));
+	if (rc != 0)
+	{
+		*err = errno;
+		close(sock);
+		return -1;
+	}
+	return sock;
+}
+
+// Read a response from sock, waiting up to a couple of seconds for
+// data to arrive.
+static std::string recv_response(int sock)
+{
+	std::string response;
+	for (int i = 0; i < 20; i++)
+	{
+		char buffer[4096];
+		memset(buffer, 0, sizeof(buffer));
+		ssize_t rc = recv(sock, buffer, sizeof(buffer) - 1, 0);
+		if (rc > 0) response += buffer;
+		if (response.size() > 100) break;
+		usleep(100000);  // 100ms
+	}
+	return response;
+}
+
+class ListenIPUTest : public CxxTest::TestSuite
+{
+private:
+	AtomSpacePtr asp;
+	CogServerNodePtr csrv;
+
+public:
+
+	ListenIPUTest()
+	{
+		logger().set_level(Logger::INFO);
+		logger().set_print_to_stdout_flag(true);
+
+		// Start a CogServer that is told, via the *-listen-ip-*
+		// message, to also listen on 127.0.0.2. This mirrors what
+		// CogServerMain does with -DLISTEN_IP=127.0.0.2.
+		asp = createAtomSpace();
+		Handle hcsn = asp->add_node(COG_SERVER_NODE, "listen-ip-test-cogserver");
+		csrv = CogServerNodeCast(hcsn);
+
+		csrv->setValue(asp->add_atom(Predicate("*-telnet-port-*")),
+		               createFloatValue((double) NODE_PORT));
+		csrv->setValue(asp->add_atom(Predicate("*-web-port-*")),
+		               createFloatValue(0.0));
+		csrv->setValue(asp->add_atom(Predicate("*-mcp-port-*")),
+		               createFloatValue(0.0));
+		csrv->setValue(asp->add_atom(Predicate("*-nine-port-*")),
+		               createFloatValue(0.0));
+
+		std::vector<std::string> listen_ips;
+		listen_ips.push_back("127.0.0.2");
+		csrv->setValue(asp->add_atom(Predicate("*-listen-ip-*")),
+		               createStringValue(listen_ips));
+
+		csrv->setValue(asp->add_atom(Predicate("*-start-*")),
+		               createVoidValue());
+	}
+
+	~ListenIPUTest()
+	{
+		csrv->setValue(asp->add_atom(Predicate("*-stop-*")),
+		               createVoidValue());
+		csrv = nullptr;
+		asp = nullptr;
+
+		// erase the log file if no assertions failed
+		if (!CxxTest::TestTracker::tracker().suiteFailed())
+			std::remove(logger().get_filename().c_str());
+	}
+
+	void setUp()
+	{
+	}
+
+	void tearDown()
+	{
+	}
+
+	// Without any LISTEN_IP given, the server listens on loopback
+	// only: 127.0.0.1 works, but other loopback addresses are not
+	// bound, so connections to them are refused.
+	void testDefaultLoopbackOnly()
+	{
+		logger().debug("BEGIN TEST: %s", __FUNCTION__);
+
+		SocketManager mgr;
+		NetworkServer server(DEFAULT_PORT, "ListenIP Default Test", &mgr);
+
+		int err = 0;
+		int sock = try_connect("127.0.0.1", DEFAULT_PORT, &err);
+		TS_ASSERT(0 <= sock);
+		if (0 <= sock) close(sock);
+
+		int refused = try_connect("127.0.0.2", DEFAULT_PORT, &err);
+		TS_ASSERT_EQUALS(-1, refused);
+		TS_ASSERT_EQUALS(ECONNREFUSED, err);
+
+		logger().debug("END TEST: %s", __FUNCTION__);
+	}
+
+	// With an explicit listen address, the server binds loopback plus
+	// the given address; other addresses remain unbound.
+	void testExplicitListenAddress()
+	{
+		logger().debug("BEGIN TEST: %s", __FUNCTION__);
+
+		std::vector<asio::ip::address> addrs;
+		addrs.push_back(asio::ip::make_address("127.0.0.2"));
+
+		SocketManager mgr;
+		NetworkServer server(EXTRA_PORT, "ListenIP Extra Test", &mgr, addrs);
+
+		int err = 0;
+		int sock1 = try_connect("127.0.0.1", EXTRA_PORT, &err);
+		TS_ASSERT(0 <= sock1);
+		if (0 <= sock1) close(sock1);
+
+		int sock2 = try_connect("127.0.0.2", EXTRA_PORT, &err);
+		TS_ASSERT(0 <= sock2);
+		if (0 <= sock2) close(sock2);
+
+		int refused = try_connect("127.0.0.3", EXTRA_PORT, &err);
+		TS_ASSERT_EQUALS(-1, refused);
+		TS_ASSERT_EQUALS(ECONNREFUSED, err);
+
+		logger().debug("END TEST: %s", __FUNCTION__);
+	}
+
+	// The *-listen-ip-* message on the CogServerNode reaches the
+	// listener: the telnet port answers on loopback and on the
+	// configured address, but not on other addresses.
+	void testCogServerNodeListenIP()
+	{
+		logger().debug("BEGIN TEST: %s", __FUNCTION__);
+
+		// The configured listen address answers and runs the console.
+		int err = 0;
+		int sock = try_connect("127.0.0.2", NODE_PORT, &err);
+		TS_ASSERT(0 <= sock);
+		if (0 <= sock)
+		{
+			const char* cmd = "help\n";
+			ssize_t rc = send(sock, cmd, strlen(cmd), 0);
+			TS_ASSERT(0 < rc);
+
+			std::string response = recv_response(sock);
+			TS_ASSERT(response.npos != response.find("help"));
+			close(sock);
+		}
+
+		// Loopback is always bound, even when LISTEN_IP is given.
+		int sock_lo = try_connect("127.0.0.1", NODE_PORT, &err);
+		TS_ASSERT(0 <= sock_lo);
+		if (0 <= sock_lo) close(sock_lo);
+
+		// An address that was neither loopback nor configured must
+		// not be bound.
+		int refused = try_connect("127.0.0.3", NODE_PORT, &err);
+		TS_ASSERT_EQUALS(-1, refused);
+		TS_ASSERT_EQUALS(ECONNREFUSED, err);
+
+		logger().debug("END TEST: %s", __FUNCTION__);
+	}
+};

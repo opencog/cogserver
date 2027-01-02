@@ -41,6 +41,7 @@
 #include <opencog/atomspace/AtomSpace.h>
 #include <opencog/atoms/atom_types/atom_names.h>
 #include <opencog/atoms/value/FloatValue.h>
+#include <opencog/atoms/value/StringValue.h>
 #include <opencog/atoms/value/VoidValue.h>
 #include <opencog/cogserver/atoms/CogServerNode.h>
 #include <opencog/cogserver/version.h>
@@ -70,6 +71,8 @@ static void usage(const char* progname)
         << "WEB_PORT = 18080\n"
         << "MCP_PORT = 18888\n"
         << "NINE_PORT = 17564\n"
+        << "LISTEN_IP = none (may be repeated; the server listens on\n"
+        << "            localhost plus the given IP address(es) only)\n"
         << "LOG_FILE = /tmp/cogserver.log\n"
         << "LOG_LEVEL = info\n"
         << "LOG_TO_STDOUT = false\n"
@@ -121,6 +124,10 @@ int main(int argc, char *argv[])
     static const char *optString = "p:w:m:n:D:hv";
     std::string progname = argv[0];
 
+    // Collect the -DLISTEN_IP= addresses; there may be more than one.
+    // They are passed to the CogServerNode below, after option parsing.
+    std::vector<std::string> listen_ips;
+
     // parse command line
     while (true) {
         int c = getopt (argc, argv, optString);
@@ -168,6 +175,8 @@ int main(int argc, char *argv[])
                 if ('f' == value[0] or 'F' == value[0] or '0' == value[0])
                     logger().set_print_to_file_flag(false);
             }
+            if (0 == optionName.compare("LISTEN_IP"))
+                listen_ips.push_back(value);
         } else if (c == 'p') {
             csn->setValue(asp->add_atom(Predicate("*-telnet-port-*")),
                           createFloatValue(atof(optarg)));
@@ -202,6 +211,15 @@ int main(int argc, char *argv[])
     signal(SIGABRT, sighand);
     signal(SIGTRAP, sighand);
     signal(SIGQUIT, sighand);
+
+    // Pass the listen IP addresses to the CogServerNode, if any were
+    // given. The server will listen on localhost plus these addresses
+    // only; without them, it listens on localhost only.
+    if (not listen_ips.empty())
+    {
+        csn->setValue(asp->add_atom(Predicate("*-listen-ip-*")),
+                      createStringValue(listen_ips));
+    }
 
     // Server will run forever... until exit command at the telnet port.
     csn->setValue(asp->add_atom(Predicate("*-run-*")),

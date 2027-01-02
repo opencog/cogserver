@@ -12,10 +12,12 @@
 #include <atomic>
 #include <functional>
 #include <list>
+#include <memory>
 #include <mutex>
 #include <queue>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include <asio.hpp>
 #include <opencog/network/ServerSocket.h>
@@ -35,13 +37,12 @@ namespace opencog
  * main loop to deal with requests only). It may be enabled/disabled at
  * will so that a server may run in networkless mode if desired.
  *
- * The network server supports only one server socket. Client applications
- * should use the 'start' method to start listening to a port.
- * Currently, the network server doesn't
- * support selecting the network interface that the server socket will bind to
- * (server sockets bind to all interfaces in dual-stack mode, accepting both
- * IPv4 and IPv6 connections). Thus, server sockets are identified/selected
- * by the port they bind to.
+ * The network server supports only one server port. Client applications
+ * should use the 'run' method to start listening on that port.
+ * The server binds only to the loopback interface by default, plus any
+ * additional IP addresses given to the constructor (e.g. a management or
+ * VPN interface). It does not bind to all interfaces, so the set of
+ * interfaces it listens on is explicitly controlled by the caller.
  */
 class NetworkServer
 {
@@ -50,8 +51,12 @@ protected:
     short _port;
     std::atomic_bool _running;
     asio::io_context _io_service;
-    asio::ip::tcp::acceptor _acceptor;
-    std::thread* _listener_thread;
+    /// One acceptor per bound IP address. The server always binds the
+    /// loopback interfaces, plus any extra addresses requested by the
+    /// caller; every acceptor listens on the same port.
+    std::vector<std::unique_ptr<asio::ip::tcp::acceptor>> _acceptors;
+    /// One listener thread per acceptor.
+    std::list<std::thread*> _listener_threads;
 
     /** Track all handler threads for proper cleanup */
     std::mutex _handler_threads_mtx;
@@ -60,22 +65,28 @@ protected:
     /** Socket manager for tracking and managing all sockets (shared across all servers) */
     SocketManager* _socket_manager;
 
-    /** The network server's main listener thread.  */
-    void listen();
+    /** Accept-loop for a single listening socket. */
+    void listen(asio::ip::tcp::acceptor& acceptor);
     std::function<ServerSocket*(SocketManager*)> _getServer;
 
     /** monitoring stats */
     time_t _start_time;
-    time_t _last_connect;
-    size_t _nconnections;
+    std::atomic<time_t> _last_connect;
+    std::atomic<size_t> _nconnections;
 
 public:
 
     /**
      * Starts the NetworkServer in a new thread.
      * The socket listen happens in the new thread.
+     *
+     * The server always listens on the loopback interfaces (127.0.0.1
+     * and ::1). `listen_addrs` gives additional IP addresses to also
+     * listen on; each is bound to the same port. Addresses that cannot
+     * be bound (e.g. not present on this host) are logged and skipped.
      */
-    NetworkServer(unsigned short port, const char* name, SocketManager* mgr);
+    NetworkServer(unsigned short port, const char* name, SocketManager* mgr,
+                  const std::vector<asio::ip::address>& listen_addrs = {});
     ~NetworkServer();
 
     /** Start and stop the server */
