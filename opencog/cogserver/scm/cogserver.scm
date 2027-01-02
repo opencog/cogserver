@@ -18,6 +18,7 @@
                                 (web  18080)
                                 (mcp  18888)
                                 (nine 17564)
+                                (listen-ip '("127.0.0.1" "::1"))
                                 (prompt    "[0;32mopencog[1;32m> [0m")
                                 (scmprompt "[0;34mguile[1;34m> [0m"))
 "
@@ -25,6 +26,8 @@
   start-cogserver #:port 17001
   start-cogserver #:web 18080
   start-cogserver #:mcp 18888
+  start-cogserver #:listen-ip \"10.77.0.42\"
+  start-cogserver #:listen-ip '(\"10.77.0.42\" \"::1\")
   start-cogserver #:prompt \"[0;32mopencog[1;32m> [0m\"
   start-cogserver #:prompt \"\\x1b[0;32mopencog\\x1b[1;32m> \\x1b[0m\"
   start-cogserver #:scmprompt \"[0;34mguile[1;34m> [0m\"
@@ -38,7 +41,9 @@
   If any of the ports ares set to zero, then the corresponding server
   will not be started.  At least one must be non-zero.
 
-  The server listens on the loopback interface only.
+  The listen-ip argument gives the IP address(es) to listen on, and
+  replaces the loopback default.  It may be a single address given as
+  a string, or several addresses given as a list of strings.
 
   The Plan 9 filesystem server is enabled by default at the standard
   port 17564; pass #:nine 0 to disable it.
@@ -61,7 +66,7 @@
 	(cog-set-value! csn (Predicate "*-ansi-enabled-*") (BoolValue #t))
 	(cog-set-value! csn (Predicate "*-ansi-prompt-*") (StringValue prompt))
 	(cog-set-value! csn (Predicate "*-ansi-scm-prompt-*") (StringValue scmprompt))
-	(cog-set-value! csn (Predicate "*-listen-ip-*") '("127.0.0.1" "::1"))
+	(cog-set-value! csn (Predicate "*-listen-ip-*") (StringValue listen-ip))
 	(cog-set-value! csn (Predicate "*-start-*") (VoidValue))
 	csn
 )
