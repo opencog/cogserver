@@ -75,6 +75,35 @@
 (test-assert "web-closed-after-stop"
    (not (can-connect-to-port? exported-web)))
 
+;; ===== Test the listen-ip keyword =====
+;; A single address given as a string replaces the loopback default.
+(define listenip-telnet 17402)
+
+;; Helper to check if a port can be connected to on a specific address
+(define (can-connect-to-addr? addr port)
+   (catch #t
+      (lambda ()
+         (let ((sock (socket AF_INET SOCK_STREAM 0)))
+            (connect sock AF_INET (inet-pton AF_INET addr) port)
+            (close-port sock)
+            #t))
+      (lambda (key . args)
+         #f)))
+
+(define listenip-csn (start-cogserver #:port listenip-telnet #:web 0 #:mcp 0 #:nine 0
+                                      #:listen-ip "127.0.0.2"))
+
+(test-assert "listen-ip-single-reachable"
+   (can-connect-to-addr? "127.0.0.2" listenip-telnet))
+
+(test-assert "listen-ip-single-loopback-not-bound"
+   (not (can-connect-to-addr? "127.0.0.1" listenip-telnet)))
+
+(stop-cogserver listenip-csn)
+
+(test-assert "listen-ip-single-closed"
+   (not (can-connect-to-addr? "127.0.0.2" listenip-telnet)))
+
 ;; -------------------------------------------------------
 ;; Custom helper to start a cogserver with given name and ports
 (define (start-named-cogserver name telnet-port web-port)

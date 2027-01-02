@@ -152,6 +152,27 @@ class TestCogServer(unittest.TestCase):
             # Small delay between cycles
             time.sleep(0.2)
 
+    def test_listen_ip_single_string(self):
+        """Test that a single listen_ip string is accepted and stored."""
+        global _current_server
+
+        # A single IP given as a string replaces the loopback default.
+        _current_server = start_cogserver(console_port=17563,
+                                          enable_web=False, enable_mcp=False,
+                                          enable_9p=False,
+                                          listen_ip="127.0.0.2")
+        self.assertIsNotNone(_current_server,
+                             "start_cogserver should accept a single listen_ip string")
+        self.assertTrue(is_server_running(_current_server),
+                        "Server should be running")
+
+        # The value stored on the node should be a StringValue with that IP.
+        val = _current_server.get_value(Predicate("*-listen-ip-*"))
+        self.assertIsNotNone(val, "*-listen-ip-* should be set")
+        self.assertEqual(["127.0.0.2"], val.to_list())
+
+        stop_cogserver(_current_server)
+
 
 def run_tests():
     """Run the test suite."""

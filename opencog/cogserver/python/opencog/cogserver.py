@@ -11,7 +11,8 @@ from opencog.atomspace import types
 
 def start_cogserver(console_port=17001, web_port=18080, mcp_port=18888,
                     nine_port=17564, enable_console=True, enable_web=True,
-                    enable_mcp=True, enable_9p=True):
+                    enable_mcp=True, enable_9p=True,
+                    listen_ip=("127.0.0.1", "::1")):
     """Start the CogServer with the specified configuration.
 
     Args:
@@ -23,6 +24,8 @@ def start_cogserver(console_port=17001, web_port=18080, mcp_port=18888,
         enable_web (bool, optional): Enable web server. Default: True
         enable_mcp (bool, optional): Enable MCP server. Default: True
         enable_9p (bool, optional): Enable the Plan 9 filesystem server. Default: True
+        listen_ip (str or list of str, optional): IP address(es) to listen on;
+            replaces the loopback default. Default: ("127.0.0.1", "::1")
 
     Returns:
         CogServerNode: The CogServerNode atom that was created.
@@ -62,9 +65,11 @@ def start_cogserver(console_port=17001, web_port=18080, mcp_port=18888,
         key = Predicate("*-nine-port-*")
         atomspace.set_value(server_handle, key, FloatValue(float(effective_nine)))
 
-    # Listen on loopback only.
+    # Listen addresses: a single IP or a list of IPs.
+    if isinstance(listen_ip, str):
+        listen_ip = [listen_ip]
     atomspace.set_value(server_handle, Predicate("*-listen-ip-*"),
-                        StringValue(["127.0.0.1", "::1"]))
+                        StringValue(list(listen_ip)))
 
     # Start all servers (this also starts the server thread)
     atomspace.set_value(server_handle, Predicate("*-start-*"), VoidValue())
