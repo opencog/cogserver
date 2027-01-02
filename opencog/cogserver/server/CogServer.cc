@@ -55,14 +55,12 @@ static int get_port(const Handle& hcsn, const char* key)
 }
 
 // Helper to extract the listen IP addresses from a CogServerNode.
-// Always listens on loopback; the "*-listen-ip-*" key (a StringValue
-// of IP address strings, set by -DLISTEN_IP= in CogServerMain) adds
-// further addresses. Malformed input throws a RuntimeException.
+// The "*-listen-ip-*" key (a StringValue of IP address strings) is set
+// by the entry points: CogServerMain and the start-cogserver shims.
+// Malformed input throws a RuntimeException.
 static std::vector<asio::ip::address> get_listen_ips(const Handle& hcsn)
 {
     std::vector<asio::ip::address> addrs;
-    addrs.push_back(asio::ip::make_address("127.0.0.1"));
-    addrs.push_back(asio::ip::make_address("::1"));
 
     AtomSpace* asp = hcsn->getAtomSpace();
     Handle hkey = asp->add_node(PREDICATE_NODE, "*-listen-ip-*");

@@ -38,6 +38,8 @@
   If any of the ports ares set to zero, then the corresponding server
   will not be started.  At least one must be non-zero.
 
+  The server listens on the loopback interface only.
+
   The Plan 9 filesystem server is enabled by default at the standard
   port 17564; pass #:nine 0 to disable it.
 
@@ -59,6 +61,7 @@
 	(cog-set-value! csn (Predicate "*-ansi-enabled-*") (BoolValue #t))
 	(cog-set-value! csn (Predicate "*-ansi-prompt-*") (StringValue prompt))
 	(cog-set-value! csn (Predicate "*-ansi-scm-prompt-*") (StringValue scmprompt))
+	(cog-set-value! csn (Predicate "*-listen-ip-*") '("127.0.0.1" "::1"))
 	(cog-set-value! csn (Predicate "*-start-*") (VoidValue))
 	csn
 )

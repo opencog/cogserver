@@ -123,9 +123,10 @@ int main(int argc, char *argv[])
     static const char *optString = "p:w:m:n:D:hv";
     std::string progname = argv[0];
 
-    // Collect the -DLISTEN_IP= addresses; there may be more than one.
-    // They are passed to the CogServerNode below, after option parsing.
-    std::vector<std::string> listen_ips;
+    // The listen IP addresses: loopback always, plus any -DLISTEN_IP=
+    // addresses given on the command line. Passed to the CogServerNode
+    // below, after option parsing.
+    std::vector<std::string> listen_ips = {"127.0.0.1", "::1"};
 
     // parse command line
     while (true) {
@@ -211,14 +212,10 @@ int main(int argc, char *argv[])
     signal(SIGTRAP, sighand);
     signal(SIGQUIT, sighand);
 
-    // Pass the listen IP addresses to the CogServerNode, if any were
-    // given. The server will listen on localhost plus these addresses
-    // only; without them, it listens on localhost only.
-    if (not listen_ips.empty())
-    {
-        csn->setValue(asp->add_atom(Predicate("*-listen-ip-*")),
-                      createStringValue(listen_ips));
-    }
+    // Pass the listen IP addresses to the CogServerNode. The server
+    // will listen on these addresses only.
+    csn->setValue(asp->add_atom(Predicate("*-listen-ip-*")),
+                  createStringValue(listen_ips));
 
     // Server will run forever... until exit command at the telnet port.
     // If the servers fail to start -- e.g. a bad LISTEN_IP address, or

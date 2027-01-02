@@ -6,7 +6,7 @@
 # the CogServer network server.
 #
 
-from opencog.type_constructors import get_thread_atomspace, FloatValue, VoidValue, Predicate
+from opencog.type_constructors import get_thread_atomspace, FloatValue, StringValue, VoidValue, Predicate
 from opencog.atomspace import types
 
 def start_cogserver(console_port=17001, web_port=18080, mcp_port=18888,
@@ -61,6 +61,10 @@ def start_cogserver(console_port=17001, web_port=18080, mcp_port=18888,
     if effective_nine != 17564:
         key = Predicate("*-nine-port-*")
         atomspace.set_value(server_handle, key, FloatValue(float(effective_nine)))
+
+    # Listen on loopback only.
+    atomspace.set_value(server_handle, Predicate("*-listen-ip-*"),
+                        StringValue(["127.0.0.1", "::1"]))
 
     # Start all servers (this also starts the server thread)
     atomspace.set_value(server_handle, Predicate("*-start-*"), VoidValue())
