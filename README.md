@@ -218,13 +218,20 @@ The system architecture is described in these README's:
 * [builtin-module/README](opencog/cogserver/modules/commands/README.md)
 * [cython/README](opencog/cython/README.md)
 
+Security
+--------
+The current CogServer implementation is highly insecure. The scheme
+and python modules allow arbitrary code execution on the host, and
+the server currently binds to all host netowrk interfaces. Securing
+the cogserver will require placing it in a container, giving it only
+VPN access, and using a firewall to block the incoming ports.
+
 TODO
 ----
-* Add `wss://` and `https://` encryption.
 * Add OAuth authentication. This should be provided by some external
   server wrapper, but how?
 * What about authentication and encryption for the raw telnet/netcat
-  interfaces?
+  interfaces? Answer: bind to WireGaurd addresses.
 
 * Convert the three network servers to ObjectNodes.
 * Convert the various shells to ObjectNodes.
